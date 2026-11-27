@@ -1115,136 +1115,56 @@ cacheClearPackages <- function(packages,
                                      Rversion = versionMajorMinor(),
                                      clearCranCache = FALSE,
                                      verbose = getOption("Require.verbose")) {
-  ## In pak mode the package tarballs live in pak's cache, not in
-  ## Require's bookkeeping dir. Delegate to pak's native API so the
-  ## right files actually get removed.
-  if (isTRUE(getOption("Require.usePak", TRUE)) &&
-      requireNamespace("pak", quietly = TRUE)) {
-    if (!identical(Rversion, versionMajorMinor())) {
-      messageVerbose(
-        "cacheClearPackages: `Rversion` arg ignored under usePak = TRUE -- ",
-        "pak's cache is not partitioned by R version the way Require's ",
-        "legacy cache was; pak::cache_delete() / pak::cache_clean() ",
-        "operate on the full cache.",
-        verbose = verbose, verboseLevel = 1
-      )
-    }
-    proceed <- TRUE
-    if (isTRUE(ask)) {
-      message(if (missing(packages))
-                "Are you sure you would like to remove ALL packages from pak's cache?"
-              else
-                paste0("Are you sure you would like to remove\n",
-                       paste(packages, collapse = ", "),
-                       "\nfrom pak's cache?"))
-      askResult <- readline("(n or anything else for yes) ")
-      if (startsWith(tolower(askResult), "n")) proceed <- FALSE
-    }
-    if (isTRUE(proceed)) {
-      if (missing(packages)) {
-        messageVerbose("Clearing entire pak download cache via pak::cache_clean()",
-                       verbose = verbose, verboseLevel = 1)
-        tryCatch(pak::cache_clean(),
-                 error = function(e) {
-                   warning("pak::cache_clean() failed: ", conditionMessage(e),
-                           call. = FALSE)
-                 })
-      } else {
-        messageVerbose("Removing from pak download cache: ",
-                       paste(packages, collapse = ", "),
-                       verbose = verbose, verboseLevel = 1)
-        tryCatch(pak::cache_delete(package = packages),
-                 error = function(e) {
-                   warning("pak::cache_delete() failed: ", conditionMessage(e),
-                           call. = FALSE)
-                 })
-      }
-      ## Also drop Require's own SHA DB so HEAD-pin resolution
-      ## reflects the fresh state (mirrors the legacy branch's behavior).
-      SHAfile1 <- getSHAFromGitHubDBFilename()
-      if (length(SHAfile1) && nzchar(SHAfile1) && isTRUE(file.exists(SHAfile1)))
-        unlink(SHAfile1)
-    } else {
-      message("Aborting")
-    }
-    return(invisible(NULL))
-  }
-
-  ## Legacy non-pak path: walk Require's bookkeeping dir directly.
-  out <- .requirePkgInfoDir(create = FALSE)
+  ## The package tarballs live in pak's cache, not in Require's
+  ## bookkeeping dir. Delegate to pak's native API.
   if (!identical(Rversion, versionMajorMinor())) {
-    out <- file.path(dirname(out), Rversion)
-  }
-  if (getOption("Require.useCranCache")) {
-    crancache <- crancacheFolder()
-    toDelete <- dir(crancache, recursive = TRUE, full.names = TRUE)
-    if (length(toDelete) && isFALSE(clearCranCache)) {
-      messageVerbose(blue(
-        "crancache is being used because options(Require.useCranCache = TRUE); ",
-        "however, clearCranCache is FALSE. This means that packages from ",
-        "crancache will continue to re-populate the Require Cache. ",
-        "To remove all local packages, set clearCranCache in this  function to TRUE."
-      ))
-    }
-    if (isTRUE(clearCranCache)) {
-      if (!missing(packages)) {
-        pkgNamesInFiles <- extractPkgName(filenames = basename(toDelete))
-        present <- pkgNamesInFiles %in% packages
-        toDelete <- toDelete[present]
-      }
-      if (length(toDelete)) {
-        unlink(toDelete)
-      }
-    }
+    messageVerbose(
+      "cacheClearPackages: `Rversion` arg ignored -- ",
+      "pak's cache is not partitioned by R version the way Require's ",
+      "legacy cache was; pak::cache_delete() / pak::cache_clean() ",
+      "operate on the full cache.",
+      verbose = verbose, verboseLevel = 1
+    )
   }
   proceed <- TRUE
-  # Scan flat dir AND repos-specific subdirs, excluding metadata (.rds) files
-  indivFiles <- dir(out, full.names = TRUE, recursive = TRUE)
-  isFile <- !dir.exists(indivFiles)
-  indivFiles <- indivFiles[isFile & !grepl("\\.rds$", indivFiles)]
-  if (missing(packages)) {
-    toDelete <-
-      indivFiles # don't delete whole dir because has available.packages too; not to delete
-    forMess <-
-      paste0("all ", length(indivFiles), " cached packages in ", out)
-  } else {
-    if (length(indivFiles)) {
-      pkgNamesInFiles <- extractPkgName(filenames = basename(indivFiles))
-      # toDelete <- indivFiles[pkgNamesInFiles %in% packages]
-      toDelete <- unlist(grepV(packages, indivFiles, value = TRUE))
-      forMess <- paste(sort(basename(toDelete)), collapse = ",\n")
-    } else {
-      toDelete <- character()
-    }
+  if (isTRUE(ask)) {
+    message(if (missing(packages))
+              "Are you sure you would like to remove ALL packages from pak's cache?"
+            else
+              paste0("Are you sure you would like to remove\n",
+                     paste(packages, collapse = ", "),
+                     "\nfrom pak's cache?"))
+    askResult <- readline("(n or anything else for yes) ")
+    if (startsWith(tolower(askResult), "n")) proceed <- FALSE
   }
-  if (length(toDelete)) {
-    if (isTRUE(ask)) {
-      message("Are you sure you would like to remove\n", forMess, "\n?")
-      askResult <- readline("(n or anything else for yes) ")
-      if (startsWith(tolower(askResult), "n")) {
-        proceed <- FALSE
-      }
-    }
-
-    if (isTRUE(proceed)) {
-      messageVerbose("Clearing: \n",
-                     forMess,
-                     verbose = verbose,
-                     verboseLevel = 1
-      )
-      unlink(toDelete, recursive = TRUE)
-
-      # This purges all the pkgDep stuff
-      SHAfile1 <- getSHAFromGitHubDBFilename()
-      if (isTRUE(file.exists(SHAfile1))) # can be character() ifgetOptionRPackageCache is NULL/FALSE
-        unlink(SHAfile1)
-
+  if (isTRUE(proceed)) {
+    if (missing(packages)) {
+      messageVerbose("Clearing entire pak download cache via pak::cache_clean()",
+                     verbose = verbose, verboseLevel = 1)
+      tryCatch(pak::cache_clean(),
+               error = function(e) {
+                 warning("pak::cache_clean() failed: ", conditionMessage(e),
+                         call. = FALSE)
+               })
     } else {
-      message("Aborting")
+      messageVerbose("Removing from pak download cache: ",
+                     paste(packages, collapse = ", "),
+                     verbose = verbose, verboseLevel = 1)
+      tryCatch(pak::cache_delete(package = packages),
+               error = function(e) {
+                 warning("pak::cache_delete() failed: ", conditionMessage(e),
+                         call. = FALSE)
+               })
     }
+    ## Also drop Require's own SHA DB so HEAD-pin resolution
+    ## reflects the fresh state (mirrors the legacy branch's behavior).
+    SHAfile1 <- getSHAFromGitHubDBFilename()
+    if (length(SHAfile1) && nzchar(SHAfile1) && isTRUE(file.exists(SHAfile1)))
+      unlink(SHAfile1)
   } else {
-    messageVerbose("Nothing to clear in Cache", verbose = verbose, verboseLevel = 1)
+    message("Aborting")
   }
+  invisible(NULL)
 }
 
 

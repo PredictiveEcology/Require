@@ -3598,7 +3598,6 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 
 ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
                                   verbose = getOption("Require.verbose")) {
-  if (!isTRUE(getOption("Require.usePak", TRUE))) return(invisible(TRUE))
   if (missing(projLib) || !length(projLib) || !nzchar(projLib[1]))
     return(invisible(FALSE))
 

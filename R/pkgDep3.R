@@ -129,91 +129,17 @@ pkgDep <- function(packages,
   }
   if (length(packages)) {
     which <- depsImpsSugsLinksToWhich(depends, imports, suggests, linkingTo, which)
-    if (getOption("Require.usePak", FALSE)) {
-      if (!requireNamespace("pak")) stop("Please install pak")
-      log <- tempfile2(fileext = ".txt")
-      withCallingHandlers(
-        deps <- pakPkgDep(packages, which, simplify, includeSelf, includeBase, keepVersionNumber,
-                          verbose = verbose)
-        , message = function(m) {
-          if (verbose > 1)
-            cat(m$message, file = log, append = TRUE)
-          if (verbose < 1)
-            invokeRestart("muffleMessage")
-        }
-      )
-    } else {
-
-      # Only deal with first one of "which"...
-      if (is.list(which)) which <- which[[1]]
-
-      deps <- getPkgDeps(packages, parentPackage = "user",
-                         parentPackageVersion = NA,
-                         recursive = recursive, repos = repos, verbose = verbose,
-                         type = type, which = which, includeBase = includeBase, libPaths = libPaths,
-                         includeSelf = includeSelf, grandp = "aboveuser")
-      depsCol <- "deps"
-      if (!identical(which, character())) { # when which = character(), results in a NULL list element: [[1]] NULL
-        set(deps, NULL, depsCol, lapply(deps[[deps(recursive)]], rbindlistRecursive))
+    log <- tempfile2(fileext = ".txt")
+    withCallingHandlers(
+      deps <- pakPkgDep(packages, which, simplify, includeSelf, includeBase, keepVersionNumber,
+                        verbose = verbose)
+      , message = function(m) {
+        if (verbose > 1)
+          cat(m$message, file = log, append = TRUE)
+        if (verbose < 1)
+          invokeRestart("muffleMessage")
       }
-    keepCols <- c("Package", "packageFullName", "Version", "versionSpec", "inequality",
-                "githubPkgName", "repoLocation", ".depth", "which", "parentPackage", "parentVersionQueried")
-    dotDepth <- ".depth"
-
-    set(deps, NULL, # whHasDeps,
-        depsCol,
-        Map(dep = deps[[depsCol]], self = deps[["packageFullName"]],
-            # Map(dep = deps[[depsCol]][whHasDeps], self = deps[["packageFullName"]][whHasDeps],
-            function(dep, self) {
-              if (!is.null(dep)) {
-
-                rmCols <- intersect(colnames(dep), c(deps(TRUE), deps(FALSE)))
-                if (length(rmCols))
-                  set(dep, NULL, rmCols, NULL)
-                # if (dotDepth %in% colnames(dep) && !all(diff(dep[[dotDepth]]) >= 0)) {
-                #   if (!exists("sorted")) sorted <<- 0
-                #   sorted <<- sorted + 1
-                #   setorderv(dep, cols = dotDepth)
-                # } else {
-                #   if (!exists("unsorted")) unsorted <<- 0
-                #   unsorted <<- unsorted + 1
-                # }
-
-                keepCols <- intersect(colnames(dep), c(keepCols, .txtGitHubParsedCols))
-                if (simplify >= 0)
-                  dep <- dep[!duplicated(dep[["Package"]])]
-                set(dep, NULL, c("packageFullName", "parentPackage"),
-                    list(cleanPkgs(dep[["packageFullName"]]), cleanPkgs(dep[["parentPackage"]])))
-                dep <- rmBase(includeBase, dep)
-                dep <- dep[, ..keepCols] # includeSelf added some cols
-                # setnames(dep, old = depsCol, new = "deps")
-              }
-              dep <- addSelf(includeSelf, dep, self)
-              if (!is.null(dep))
-                setorderv(dep, cols = c("Package", intersect(dotDepth, colnames(dep)))) # <- dep[order(dep$Package)]
-              dep
-            }))
-
-    keepColsOuter <- c("Package", "packageFullName", "parentPackage", "parentVersionQueried", depsCol)
-    keepColsOuter <- intersect(colnames(deps), keepColsOuter)
-    deps <- deps[, ..keepColsOuter]
-    # trimRedundancies is better for following the deps, but it will fail to keep original
-    #   user request. Use only duplicated instead ... to keep user order
-
-    if (keepVersionNumber %in% FALSE) {
-      deps <- Map(pkgFN = deps$deps, function(pkgFN) pkgFN[["Package"]])
-    } else if (simplify %in% TRUE) {
-      # collapse or not to list of character vector
-      pfn <- deps$packageFullName
-      if (getOption("Require.offlineMode") && !depsCol %in% colnames(deps)) {
-        deps <- lapply(pfn, function(x) list(NULL))
-      } else {
-        deps <- lapply(deps[[depsCol]], function(x) x[["packageFullName"]])
-      }
-      names(deps) <- pfn
-
-    }
-    }
+    )
   } else {
     deps <- toPkgDepDT(packages)
     # names(deps) <- unlist(deps)

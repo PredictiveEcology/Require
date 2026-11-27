@@ -396,7 +396,7 @@ Require <- function(packages,
 
     if (skipDepResolution) {
       pkgDT <- toPkgDTFull(packages)
-    } else if (getOption("Require.usePak", FALSE)) {
+    } else {
       # Pass repos to pak via options(repos): pak's remote() subprocess copies
       # getOption("repos") into the subprocess environment. IMPORTANT LIMITATION:
       # pak::repo_get() always includes CRAN + Bioconductor as built-in defaults
@@ -429,32 +429,9 @@ Require <- function(packages,
                                   purge = purge, install = install, type = type,
                                   typeExplicit = typeExplicit)
        }
-    } else if (!skipDepResolution) {
-      if (length(which)) {
-        # "Rdpack"     "S7"         "rbibutils"  "reformulas"
-        deps <- pkgDep(packages, simplify = FALSE,
-                       purge = purge, libPaths = libPaths, recursive = TRUE,
-                       which = which, type = type, verbose = verbose, repos = repos,
-                       Additional_repositories = TRUE
-        )
-        deps4 <- parsePackageFullname(data.table::copy(deps))
-        deps3 <- confirmEqualsDontViolateInequalitiesThenTrim(data.table::copy(deps4))
-
-        deps2 <- rbindlist(deps3$deps, fill = TRUE, use.names = TRUE)
-        deps2 <- cleanUpRecursivePkgVersionIssues(deps2, verbose)
-
-        # If there were archives in pkgDep, it had to go get them, so it has them locally, don't want to waste them
-        if (!is.null(deps[["localFile"]])) {
-          deps2 <- deps2[deps[, c("packageFullName", "newLocalFile", "localFile")], on = "packageFullName"]
-        }
-        deps <- unique(deps2)
-        pkgDT <- deps
-      } else {
-        pkgDT <- toPkgDTFull(packages)
-      }
     }
 
-    # Shared version-priority pipeline (both pak and non-pak branches converge here)
+    # Version-priority pipeline
     if (NROW(pkgDT)) {
       pkgDT <- checkHEAD(pkgDT)
       pkgDT$packageFullName <- cleanPkgs(pkgDT$packageFullName) # this should do e.g., pemisc (== 0.0.3.9004) and pemisc (==0.0.3.9004)
@@ -515,80 +492,71 @@ Require <- function(packages,
 
       needInstalls <- (any(pkgDT$needInstall %in% .txtInstall) && (isTRUE(install))) || install %in% "force"
       if (needInstalls) {
-        if (getOption("Require.usePak", FALSE)) {
-          if (!identical(install, "force") && !isTRUE(purge))
-            pkgDT <- pakClonePackages(pkgDT, libPaths = libPaths, verbose = verbose)
-          ## Cache shortcut: if every package we'd install is already in
-          ## pak's download cache, skip pak's online resolver and install
-          ## from the cache directly. Avoids pak's metadata refresh (which
-          ## can stall on TCP timeouts when the network is down) and is
-          ## consistent with Require's "don't unnecessarily check for
-          ## updates" philosophy -- the same rule already applied to
-          ## installed packages. Skip the shortcut when the user
-          ## explicitly asked for `install = "force"` or set
-          ## `purge = TRUE`; those signal "ignore the cache".
-          # Use the bespoke offline cache-install shortcut (pakOfflineInstall) ONLY
-          # in genuine offline mode. It used to ALSO fire whenever every package was
-          # already in pak's download cache (allInPakCache) -- a "skip the metadata
-          # refresh" optimization -- but that routes a perfectly ONLINE install into
-          # the bespoke exact-pin batch, which hands pak every dep-tree node as a
-          # `pkg@version` ref and self-conflicts in pak's resolver
-          # ("openssl@2.4.2: Conflicts with openssl@2.4.2"), collapsing to the slow
-          # per-ref one-at-a-time fallback. When online, prefer pak's own
-          # resolve+install (pakInstallFiltered): it uses pak's download cache
-          # anyway, orders builds natively, and carries the retry/error-handling
-          # catches (pakRetryLoop, pakErrorHandling). pakOfflineInstall remains for
-          # true offlineMode, and pakInstallFiltered's recovery block below still
-          # falls back to it if the network turns out to be down.
-          useCacheShortcut <- isTRUE(getOption("Require.offlineMode"))
-          if (useCacheShortcut) {
-            if (!isTRUE(getOption("Require.offlineMode"))) {
-              messageVerbose("All requested packages are in the pak ",
-                             "download cache; installing from cache ",
-                             "(no metadata refresh, no network)",
+        if (!identical(install, "force") && !isTRUE(purge))
+          pkgDT <- pakClonePackages(pkgDT, libPaths = libPaths, verbose = verbose)
+        ## Cache shortcut: if every package we'd install is already in
+        ## pak's download cache, skip pak's online resolver and install
+        ## from the cache directly. Avoids pak's metadata refresh (which
+        ## can stall on TCP timeouts when the network is down) and is
+        ## consistent with Require's "don't unnecessarily check for
+        ## updates" philosophy -- the same rule already applied to
+        ## installed packages. Skip the shortcut when the user
+        ## explicitly asked for `install = "force"` or set
+        ## `purge = TRUE`; those signal "ignore the cache".
+        # Use the bespoke offline cache-install shortcut (pakOfflineInstall) ONLY
+        # in genuine offline mode. It used to ALSO fire whenever every package was
+        # already in pak's download cache (allInPakCache) -- a "skip the metadata
+        # refresh" optimization -- but that routes a perfectly ONLINE install into
+        # the bespoke exact-pin batch, which hands pak every dep-tree node as a
+        # `pkg@version` ref and self-conflicts in pak's resolver
+        # ("openssl@2.4.2: Conflicts with openssl@2.4.2"), collapsing to the slow
+        # per-ref one-at-a-time fallback. When online, prefer pak's own
+        # resolve+install (pakInstallFiltered): it uses pak's download cache
+        # anyway, orders builds natively, and carries the retry/error-handling
+        # catches (pakRetryLoop, pakErrorHandling). pakOfflineInstall remains for
+        # true offlineMode, and pakInstallFiltered's recovery block below still
+        # falls back to it if the network turns out to be down.
+        useCacheShortcut <- isTRUE(getOption("Require.offlineMode"))
+        if (useCacheShortcut) {
+          if (!isTRUE(getOption("Require.offlineMode"))) {
+            messageVerbose("All requested packages are in the pak ",
+                           "download cache; installing from cache ",
+                           "(no metadata refresh, no network)",
+                           verbose = verbose, verboseLevel = 1)
+          }
+          pkgDT <- pakOfflineInstall(pkgDT, libPaths = libPaths, verbose = verbose)
+        } else {
+          pkgDT <- pakInstallFiltered(pkgDT, libPaths = libPaths, repos = repos,
+                                      standAlone = standAlone, verbose = verbose,
+                                      forceUpgrade = identical(install, "force"),
+                                      type = type, typeExplicit = typeExplicit)
+          # Invalidate the dep-tree cache: installed state changed, so the next
+          # call should re-resolve rather than use a stale cached result.
+          pakDepsCacheInvalidate(pkgsForPak = trimVersionNumber(HEADtoNone(pkgDT$packageFullName)),
+                                 wh   = whichToDILES(doDeps),
+                                 repos = repos,
+                                 type = type)
+          ## Recovery: if pakInstallFiltered left any rows flagged
+          ## .txtCouldNotBeInstalled, probe internet once. If missing,
+          ## switch to offlineMode and retry those rows via the pak
+          ## download cache. This pays the 2-second probe only on the
+          ## sad path (install failed); the happy path stays untouched.
+          ## The auto-set offlineMode flag is cleared by
+          ## checkAutomaticOfflineMode() on Require()'s on.exit so the
+          ## user's explicit setting is preserved.
+          failedRows <- which(pkgDT$installResult %in% .txtCouldNotBeInstalled)
+          if (length(failedRows)) {
+            setOfflineModeTRUE(verbose = verbose, force = TRUE)
+            if (isTRUE(getOption("Require.offlineMode"))) {
+              messageVerbose("Install failed and no internet detected; ",
+                             "retrying via local pak download cache",
                              verbose = verbose, verboseLevel = 1)
-            }
-            pkgDT <- pakOfflineInstall(pkgDT, libPaths = libPaths, verbose = verbose)
-          } else {
-            pkgDT <- pakInstallFiltered(pkgDT, libPaths = libPaths, repos = repos,
-                                        standAlone = standAlone, verbose = verbose,
-                                        forceUpgrade = identical(install, "force"),
-                                        type = type, typeExplicit = typeExplicit)
-            # Invalidate the dep-tree cache: installed state changed, so the next
-            # call should re-resolve rather than use a stale cached result.
-            pakDepsCacheInvalidate(pkgsForPak = trimVersionNumber(HEADtoNone(pkgDT$packageFullName)),
-                                   wh   = whichToDILES(doDeps),
-                                   repos = repos,
-                                   type = type)
-            ## Recovery: if pakInstallFiltered left any rows flagged
-            ## .txtCouldNotBeInstalled, probe internet once. If missing,
-            ## switch to offlineMode and retry those rows via the pak
-            ## download cache. This pays the 2-second probe only on the
-            ## sad path (install failed); the happy path stays untouched.
-            ## The auto-set offlineMode flag is cleared by
-            ## checkAutomaticOfflineMode() on Require()'s on.exit so the
-            ## user's explicit setting is preserved.
-            failedRows <- which(pkgDT$installResult %in% .txtCouldNotBeInstalled)
-            if (length(failedRows)) {
-              setOfflineModeTRUE(verbose = verbose, force = TRUE)
-              if (isTRUE(getOption("Require.offlineMode"))) {
-                messageVerbose("Install failed and no internet detected; ",
-                               "retrying via local pak download cache",
-                               verbose = verbose, verboseLevel = 1)
-                set(pkgDT, failedRows, "needInstall", .txtInstall)
-                set(pkgDT, failedRows, "installResult", NA_character_)
-                pkgDT <- pakOfflineInstall(pkgDT, libPaths = libPaths,
-                                            verbose = verbose)
-              }
+              set(pkgDT, failedRows, "needInstall", .txtInstall)
+              set(pkgDT, failedRows, "installResult", NA_character_)
+              pkgDT <- pakOfflineInstall(pkgDT, libPaths = libPaths,
+                                          verbose = verbose)
             }
           }
-        } else {
-          pkgDT <- doInstalls(pkgDT,
-                              repos = repos, purge = purge, libPaths = libPaths,
-                              install.packagesArgs = install.packagesArgs,
-                              type = type, returnDetails = returnDetails,
-                              verbose = verbose
-          )
         }
       } else {
         messageVerbose("No packages to install/update", verbose = verbose)
@@ -630,7 +598,7 @@ Require <- function(packages,
     # a dev-version constraint) even though the installed version satisfies it.
     # If such a package is absent from pkgDT but is installed at a satisfying
     # version, add a minimal row back so doLoads() will call require() for it.
-    if (getOption("Require.usePak", FALSE) && exists("pkgDT", inherits = FALSE)) {
+    if (exists("pkgDT", inherits = FALSE)) {
       userPkgFull   <- packages[!extractPkgName(packages) %in% .basePkgs]
       missingFromDT <- setdiff(extractPkgName(userPkgFull), pkgDT$Package)
       if (length(missingFromDT)) {
@@ -1919,28 +1887,6 @@ doPkgSnapshot <- function(packageVersionFile, purge, libPaths,
                 "if there are, please restart the session using R ", Rversion,
                 call. = FALSE)
       packages <- packages[-1, ]
-    }
-
-    ## Optional fast-path: bypass pak's solver entirely for snapshot installs.
-    ## Snapshots already pin exact versions, so resolution is wasted work.
-    ## Gated on options(Require.snapshotInstaller = "install.packages").
-    ##
-    ## Cross-platform: Linux uses PPM __linux__/<codename> binaries (set via
-    ## detectPPMRepo()); macOS uses PPM /cran/latest with User-Agent
-    ## content-negotiation for Mac binaries; Windows falls through to source
-    ## from CRAN. macOS sysreqs (homebrew under /opt/homebrew vs /usr/local)
-    ## are handled by install.packages's per-package configure scripts —
-    ## any genuine compile failure surfaces in the post-install diagnostic
-    ## report with the offending package and last log lines, instead of an
-    ## opaque hang. Windows isn't routinely tested but the same path runs.
-    installer <- getOption("Require.snapshotInstaller", "pak")
-    if (identical(installer, "install.packages")) {
-      out <- installSnapshotViaInstallPackages(packages, libPaths = libPaths,
-                                               verbose = verbose)
-      messageVerbose(
-        "PLEASE RESTART R using the correct library to start using the installed snapshot",
-        verbose = verbose)
-      return(invisible(out))
     }
 
     packages <- dealWithSnapshotViolations(packages,

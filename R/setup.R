@@ -136,18 +136,15 @@ cachePkgDir <- function(create) {
     create <- FALSE
   }
 
-  usePak <- isTRUE(getOption("Require.usePak", TRUE))
-  if (usePak && requireNamespace("pak", quietly = TRUE)) {
-    ## pak/pkgcache owns the directory: location resolved via R_USER_CACHE_DIR
-    ## (captured at the subprocess's spawn time). pak creates the dir itself
-    ## on first write, so `create = TRUE` is a no-op here.
-    pakPath <- tryCatch(pak::cache_summary()$cachepath,
-                        error = function(e) NULL)
-    if (!is.null(pakPath) && nzchar(pakPath))
-      return(normPathMemoise(pakPath))
-    ## Fall through to legacy path if pak's cache_summary failed (e.g. under
-    ## R CMD check where R_USER_CACHE_DIR is unset and pkgcache aborts).
-  }
+  ## pak/pkgcache owns the directory: location resolved via R_USER_CACHE_DIR
+  ## (captured at the subprocess's spawn time). pak creates the dir itself
+  ## on first write, so `create = TRUE` is a no-op here.
+  pakPath <- tryCatch(pak::cache_summary()$cachepath,
+                      error = function(e) NULL)
+  if (!is.null(pakPath) && nzchar(pakPath))
+    return(normPathMemoise(pakPath))
+  ## Fall through to Require's own dir if pak's cache_summary failed (e.g. under
+  ## R CMD check where R_USER_CACHE_DIR is unset and pkgcache aborts).
 
   pkgCacheDir <- normPathMemoise(file.path(cacheDir(create), "packages", versionMajorMinor()))
   if (isTRUE(create)) {
