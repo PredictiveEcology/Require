@@ -21,8 +21,6 @@ test_that("test 4", {
     )
   )
   test <- testWarnsInUsePleaseChange(warns)
-  if (!getOption("Require.usePak", TRUE))
-    testthat::expect_true(any(grepl("could not be installed", warns))) # {out, "simpleWarning")})
 
   warns <- capture_warnings(
     err <- capture_error(# silent = TRUE,
@@ -31,10 +29,6 @@ test_that("test 4", {
                )
     )
   )
-  if (!isTRUE(getOption("Require.usePak"))) {
-    expect_match(all = FALSE, err$message, .txtDidYouSpell)
-    expect_match(all = FALSE, err$message, "scfm")
-  }
 
   # for coverages that were missing
   pkgDTEmpty <- Require:::toPkgDT(character())
@@ -64,15 +58,6 @@ test_that("test 4", {
 
   skip_if_offline2()
 
-  if (!getOption("Require.usePak", TRUE)) {
-    pkgDepTopoSort(c("data.table"), useAllInSearch = TRUE)
-    pkgDepTopoSort(c("data.table"), useAllInSearch = TRUE, deps = "Require")
-    pkgDepTopoSort(c("Require", "data.table"))
-    pkgDepTopoSort(c("Require", "data.table"),
-                   useAllInSearch = TRUE,
-                   deps = "Require", returnFull = FALSE, reverse = TRUE
-    )
-  }
 
   if (Sys.info()["user"] == "emcintir") {
     options(
@@ -97,18 +82,6 @@ test_that("test 4", {
 
   data.table::set(pkgDT, NULL, "versionSpec", NA)
 
-  if (!getOption("Require.usePak", TRUE)) {
-    out <- detachAll("data.table",
-                     dontTry = dontDetach())
-    testthat::expect_true({
-      isTRUE(out["data.table"] == 1)
-    })
-  }
-
-  warn <- tryCatch(Require:::warningCantInstall("devtools"), warning = function(w) w$message)
-  testthat::expect_true({
-    grepl("you will likely", warn)
-  })
 
   origLP <- setLibPaths(tempdir2("other"), updateRprofile = FALSE)
   warn <- tryCatch(Require("data.table", require = FALSE), warning = function(w) w$message)
@@ -238,13 +211,6 @@ test_that("test 4", {
 
     # Require("fpCompare (>=0.2.4)", install = "force"))
     # packageVersion("fpCompare")
-    if (!getOption("Require.usePak", TRUE)) {
-      withr::local_options(Require.installPackagesSys = TRUE)
-      mess <- capture_messages(Require("fpCompare (>=0.2.4)", install = "force", require = FALSE))
-      warnsAfter <- capture_warnings(packageVersion("fpCompare"))
-      # expect_true(grepl(.txtMsgIsInUse, warns))
-      expect_false(isTRUE(grepl(.txtMsgIsInUse, warnsAfter)))
-    }
     warns <- capture_warnings( # fpCompare namespace cannot be unloaded: cannot open file?
       #  and also restarting interuupted promise evaluation
       try(detach("package:fpCompare", unload = TRUE), silent = TRUE) # some are not attaching
@@ -292,18 +258,6 @@ test_that("test 4", {
     # 7.367775  8.914831  9.495963 10.46189 10.56006 10.65823     3
   }
 
-  if (getRversion() >= "4.3.0" && !isTRUE(getOption("Require.usePak"))) { # R 4.2.x and below can't seem to build many of the PE ecosystem from src
-    # Mistakenly have a partial repos, i.e., without getOption("repos") -- This failed previously Jul 2, 2024
-    dir44 <- tempdir2(.rndstr(1))
-    silence <- dir.create(dir44, recursive = TRUE, showWarnings = FALSE)
-    on.exit(unlink(dir44, recursive = TRUE), add = TRUE)
-    warns <- capture_warnings(
-      Require::Install("LandR", repos = "predictiveecology.r-universe.dev", libPaths = dir44,
-                       standAlone = TRUE)
-    )
-    # pak appends the repos argument to 6 other repos; so you can't isolate just one repo
-    expect_match(warns, paste(sep = "|", .txtPleaseRestart, .txtCouldNotBeInstalled, .txtInstallationPkgFailed, "is not available for this version of R", "downloaded length 0", "cannot open URL", "404 Not Found"))
-  }
 
 
   ooo <- options(Require.cachePkgDir = NULL)

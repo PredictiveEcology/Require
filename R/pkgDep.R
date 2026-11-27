@@ -790,9 +790,7 @@ defaultCacheAgeForPurge <- 3600
 #' distinct from the package binary tarball cache.
 #'
 #' With `packages = TRUE`, the package binary cache is also cleared by
-#' calling [cacheClearPackages()] -- which under `usePak = TRUE` (the
-#' default) delegates to `pak::cache_clean()`, and under the legacy path
-#' walks Require's bookkeeping dir directly.
+#' calling [cacheClearPackages()], which delegates to `pak::cache_clean()`.
 #'
 #' `purgeCache()` is a deprecated alias.
 #'
@@ -1028,10 +1026,8 @@ singularPlural <- function(singPlur, l, v) {
 #' Clear cached package tarballs
 #'
 #' Removes downloaded package archives from the cache that [cachePkgDir()]
-#' returns. With `usePak = TRUE` (the default) this delegates to
-#' `pak::cache_clean()` (no `packages` arg) or
-#' `pak::cache_delete(package = ...)` (selective). With `usePak = FALSE`
-#' it walks Require's legacy bookkeeping dir and unlinks tarballs there.
+#' returns. This delegates to `pak::cache_clean()` (no `packages` arg) or
+#' `pak::cache_delete(package = ...)` (selective).
 #'
 #' Require's own bookkeeping (SHA DB, mirrors.csv, available.packages
 #' snapshots) is preserved by this function; use [cachePurge()] to clear
@@ -1041,21 +1037,19 @@ singularPlural <- function(singPlur, l, v) {
 #'
 #' @section Migration note:
 #'
-#' The `Rversion` parameter is honoured only on the legacy path -- pak's
+#' The `Rversion` parameter is ignored -- pak's
 #' cache is not partitioned by R version the way Require's cache was, so
 #' `pak::cache_clean()`/`pak::cache_delete()` operate on the whole cache
 #' regardless of `Rversion`. The function emits a verbose note when
-#' `Rversion != versionMajorMinor()` under `usePak = TRUE`.
+#' `Rversion != versionMajorMinor()`.
 #'
 #' @param packages Either missing or a character vector of package names
 #'   (currently cannot specify version number) to remove from the cache.
 #' @param ask Logical. If `TRUE`, asks the user to confirm before deleting.
 #' @param Rversion An R version (major.minor, e.g., `"4.2"`). Defaults to
-#'   the current R version. **Ignored under `usePak = TRUE`** -- see
-#'   "Migration note".
-#' @param clearCranCache Logical. If `TRUE`, also clears the local
-#'   `crancache` cache, which is only relevant if
-#'   `options(Require.useCranCache = TRUE)`.
+#'   the current R version. **Ignored** -- see "Migration note".
+#' @param clearCranCache Ignored. It cleared the local `crancache` cache on
+#'   the non-pak path, which has been removed.
 #' @export
 #' @inheritParams Require
 #' @return Called for their side effect of deleting cached package files; return `NULL`
@@ -1108,7 +1102,7 @@ cacheClearPackages <- function(packages,
                })
     }
     ## Also drop Require's own SHA DB so HEAD-pin resolution
-    ## reflects the fresh state (mirrors the legacy branch's behavior).
+    ## reflects the fresh state.
     SHAfile1 <- getSHAFromGitHubDBFilename()
     if (length(SHAfile1) && nzchar(SHAfile1) && isTRUE(file.exists(SHAfile1)))
       unlink(SHAfile1)

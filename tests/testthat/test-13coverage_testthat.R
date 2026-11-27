@@ -16,8 +16,8 @@ test_that("RequireOptions functions", {
 
 test_that("environment variables set Require options' startup values", {
   testthat::expect_identical(Require:::requireOptionEnvVar("Require.cloneFrom"), "R_REQUIRE_CLONE_FROM")
-  testthat::expect_identical(Require:::requireOptionEnvVar("Require.snapshotInstallerUsePPM"),
-                             "R_REQUIRE_SNAPSHOT_INSTALLER_USE_PPM")
+  testthat::expect_identical(Require:::requireOptionEnvVar("Require.forcePakReinstall"),
+                             "R_REQUIRE_FORCE_PAK_REINSTALL")
   withr::local_envvar(R_REQUIRE_CLONE_FROM = "false", R_REQUIRE_VERBOSE = "2",
                       R_REQUIRE_INSTALL_PACKAGES_SYS = "0", R_REQUIRE_OTHER_PKGS = "a, b",
                       R_REQUIRE_PACKAGE_VERSION_FILE = "pv.txt", R_REQUIRE_PKG_CACHE = "",
@@ -137,36 +137,13 @@ test_that("setup.R cache functions", {
   testthat::expect_true(is.character(cd))
   testthat::expect_true(nchar(cd) > 0)
 
-  # cachePkgDir returns a path. In pak mode it's pak's cache
-  # (~/.cache/R/pkgcache/pkg); legacy mode is <cacheDir>/packages/<Rver>.
+  # cachePkgDir returns a path: pak's cache (~/.cache/R/pkgcache/pkg), or
+  # <cacheDir>/packages/<Rver> if pak cannot report its cache.
   pkgDir <- cachePkgDir()
   testthat::expect_true(is.character(pkgDir))
   testthat::expect_true(nzchar(pkgDir))
   testthat::expect_true(grepl("(packages|pkgcache)", pkgDir),
-    info = "expected pak's `pkgcache/pkg` or Require's legacy `.../packages/<Rver>`")
-
-  # cachePkgDirForRepo sanitizes URL -- check the subdir name only (not full path,
-  # which on Windows contains ":" from the drive letter e.g. "C:\...")
-  d1 <- Require:::cachePkgDirForRepo("https://cloud.r-project.org")
-  testthat::expect_true(is.character(d1))
-  testthat::expect_false(grepl("https|:", basename(d1), fixed = FALSE))
-
-  # Two URLs with same host but different paths map to same subdir
-  d2 <- Require:::cachePkgDirForRepo("https://cloud.r-project.org/src/contrib")
-  testthat::expect_identical(d1, d2)
-
-  # Different hosts map to different subdirs
-  d3 <- Require:::cachePkgDirForRepo("https://predictiveecology.r-universe.dev")
-  testthat::expect_false(identical(d1, d3))
-
-  # cachePkgDirForRepo with create=TRUE creates the directory
-  withr::with_envvar(
-    c("R_REQUIRE_CACHE" = tempdir2("cacheDirForRepoTest")),
-    {
-      d4 <- Require:::cachePkgDirForRepo("https://cloud.r-project.org", create = TRUE)
-      testthat::expect_true(dir.exists(d4))
-    }
-  )
+    info = "expected pak's `pkgcache/pkg` or Require's `.../packages/<Rver>`")
 
   # cacheGetOptionCachePkgDir with TRUE option (deprecated wrapper that
   # delegates to cachePkgDir() -- matches its current path semantics).
@@ -234,51 +211,5 @@ test_that("setup.R cache functions", {
       }
     )
   )
-
-  # removeOldFlatCachePkgs - no old files, returns NULL
-  withr::with_envvar(
-    c("R_REQUIRE_CACHE" = tempdir2("removeOldFlatTest")),
-    {
-      pe <- Require:::pkgEnv()
-      pe[["oldFlatCacheChecked"]] <- NULL  # reset
-      result <- Require:::removeOldFlatCachePkgs()
-      testthat::expect_null(result)
-    }
-  )
-
-  # removeOldFlatCachePkgs - already checked, returns early
-  withr::with_envvar(
-    c("R_REQUIRE_CACHE" = tempdir2("removeOldFlatTest2")),
-    {
-      pe <- Require:::pkgEnv()
-      pe[["oldFlatCacheChecked"]] <- TRUE
-      result <- Require:::removeOldFlatCachePkgs()
-      testthat::expect_null(result)
-    }
-  )
 })
 
-test_that("msgWithLineFeedIterative and related", {
-  # msgWithLineFeedIterative sends a message; just test it doesn't error
-  testthat::expect_no_error({
-    capture_messages(
-      Require:::msgWithLineFeedIterative("test msg", verbose = 0)
-    )
-  })
-
-  # with reset = TRUE
-  testthat::expect_no_error({
-    capture_messages(
-      Require:::msgWithLineFeedIterative("test msg", verbose = 0, reset = TRUE)
-    )
-  })
-
-  # counter overflow causes newline
-  pe <- Require:::pkgEnv()
-  pe[[".msgTestCounter"]] <- 10000L
-  testthat::expect_no_error({
-    capture_messages(
-      Require:::msgWithLineFeedIterative("x", name = ".msgTestCounter", verbose = 0)
-    )
-  })
-})

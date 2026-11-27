@@ -150,7 +150,8 @@ DESCRIPTIONFileOtherV <- function(file, other = "RemoteSha") {
 #' A series of helpers to access and deal with GitHub packages
 #'
 #' @details
-#' `dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com
+#' `dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com. It is
+#' deprecated: `Require` no longer uses it, as dependencies are resolved by pak.
 #'
 #' @rdname DESCRIPTION-helpers
 #' @export
@@ -159,6 +160,7 @@ DESCRIPTIONFileOtherV <- function(file, other = "RemoteSha") {
 #' @inheritParams Require
 dlGitHubDESCRIPTION <- function(pkg, purge = getOption("Require.purge", FALSE),
                                 verbose = getOption("Require.verbose")) {
+  .Deprecated(msg = "dlGitHubDESCRIPTION() is deprecated; Require no longer uses it.")
   dlGitHubFile(pkg, "DESCRIPTION", purge = purge, verbose = verbose)
 }
 
@@ -1234,11 +1236,11 @@ internetExists <- function(verbose = getOption("Require.verbose"),
 
 #' A list of R packages that should likely be installed from Source, not Binary
 #'
-#' The list of R packages that `Require` installs from source on Linux, even if
-#' the `getOptions("repos")` is a binary repository. This list can be updated by
-#' the user by modifying the options `Require.spatialPkgs` or
-#' `Require.otherPkgs`. Default "force source only packages" are visible with
-#' `RequireOptions()`.
+#' Deprecated. This was the list of R packages that the non-pak install path
+#' installed from source on Linux, even if `getOptions("repos")` was a binary
+#' repository. That path has been removed, and the list no longer affects
+#' installation. The function still returns the list, built from the options
+#' `Require.spatialPkgs` and `Require.otherPkgs`.
 #' @param spatialPkgs A character vector of package names that focus on spatial analyses.
 #' @param otherPkgs A character vector of package names that often
 #'   require system specific compilation.
@@ -1249,6 +1251,8 @@ internetExists <- function(verbose = getOption("Require.verbose"),
 sourcePkgs <- function(additional = NULL,
                        spatialPkgs = NULL,
                        otherPkgs = NULL) {
+  .Deprecated(msg = paste0("sourcePkgs() is deprecated; the list no longer affects ",
+                           "installation, which is always done by pak."))
   .spatialPkgs <- getOption("Require.spatialPkgs")
   if (is.null(spatialPkgs)) {
     spatialPkgs <- .spatialPkgs
@@ -1312,8 +1316,8 @@ masterMainHEAD <- function(url, need) {
   ## for slow connections fetching a multi-MB GitHub source zip (the bare
   ## `download.file` calls below inherit it). Raise it for the duration of
   ## this call, with `Require.downloadTimeout` (seconds) as the user-facing
-  ## knob. The legacy non-pak path is the only one that reaches here; under
-  ## `Require.usePak = TRUE` pak's own libcurl downloader is used instead.
+  ## knob. Package installs do not come through here: pak's own libcurl
+  ## downloader is used for those.
   oldTimeout <- getOption("timeout")
   options(timeout = max(oldTimeout, getOption("Require.downloadTimeout", 300L)))
   on.exit(options(timeout = oldTimeout), add = TRUE)

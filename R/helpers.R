@@ -591,3 +591,14 @@ green <- function(...) colr(..., digit = 32)
 yellow <- function(...) colr(..., digit = 33)
 blue <- function(...) colr(..., digit = 34)
 turquoise <- function(...) colr(..., digit = 36)
+
+## The non-pak install path was removed. `options(Require.usePak = FALSE)` is
+## ignored; say so once per session.
+warnUsePakFalse <- function() {
+  if (isFALSE(getOption("Require.usePak")) && is.null(pkgEnv()[["usePakFalseWarned"]])) {
+    assign("usePakFalseWarned", TRUE, envir = pkgEnv())
+    warning("options(Require.usePak = FALSE) is ignored: the non-pak install path has been ",
+            "removed from Require and pak is always used.", call. = FALSE)
+  }
+  invisible()
+}

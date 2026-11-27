@@ -85,8 +85,9 @@ envPkgCreate()
   #   }
   # }
   .RequireDependencies <<- RequireDependencies()
-  if (!isTRUE("sys" %in% .RequireDependencies)) {
-    .RequireDependencies <- c("Require", "data.table (>= 1.10.4)", "methods", "sys", "tools", "utils")
+  if (!isTRUE("pak" %in% .RequireDependencies)) {
+    .RequireDependencies <- c("Require", "callr", "data.table (>= 1.10.4)", "methods", "pak",
+                              "processx", "tools", "utils")
   }
   .RequireDependenciesNoBase <<- extractPkgName(setdiff(.RequireDependencies, .basePkgs))
 
@@ -115,8 +116,8 @@ envPkgCreate()
   envVal <- Sys.getenv("R_REQUIRE_PKG_CACHE")
   if (nzchar(envVal)) {
     packageStartupMessage(
-      "Require: R_REQUIRE_PKG_CACHE is deprecated and is ignored under ",
-      "usePak = TRUE. To redirect pak's package cache, set ",
+      "Require: R_REQUIRE_PKG_CACHE is deprecated and is ignored. ",
+      "To redirect pak's package cache, set ",
       "R_USER_CACHE_DIR in .Renviron instead (currently: '",
       envVal, "')."
     )

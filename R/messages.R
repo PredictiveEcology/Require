@@ -1,4 +1,5 @@
 msgPackageViolation <- "Package version violation detected; installing this"
+.txtMsgIsInUse <- "in use and will not be installed"
 comma <- ", "
 
 .txtGetArchiveDetailsInner <- "getArchiveDetailsInner"
@@ -54,6 +55,12 @@ comma <- ", "
 .txtUnknownArchiveType <- "unknown archive type"
 .txtFollowingPkgsVersionCantBeMet <- "The following shows packages whose version requirements can not be met; "
 
+# "installation of package 'ccissr' had non-zero exit status"
+# "installation of 2 packages failed"
+.txtInstallationNonZeroExit <- "installation of.+had non-zero exit status"
+
+# "installation of.+failed" # "installation of 2 packages failed:"
+.txtInstallationPkgFailed <- "installation of.+failed"
 .txtDidYouSpell <- "Did you spell the GitHub.com repository, package and or branch/gitRefs correctly?"
 
 .txtGitHubCols <- list()

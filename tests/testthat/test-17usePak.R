@@ -26,6 +26,19 @@ test_that("RequireOptions default Require.usePak is TRUE", {
   testthat::expect_identical(ro[["Require.usePak"]], TRUE)
 })
 
+test_that("Require.usePak = FALSE warns once per session and is ignored", {
+  pe <- Require:::pkgEnv()
+  warned <- pe[["usePakFalseWarned"]]
+  withr::defer(assign("usePakFalseWarned", warned, envir = pe))
+  assign("usePakFalseWarned", NULL, envir = pe)
+  withr::local_options(Require.usePak = FALSE)
+  ## install = FALSE: no network, and the same code runs whatever the option says
+  testthat::expect_warning(res <- Require::Require("Require", install = FALSE),
+                           "non-pak install path has been removed")
+  testthat::expect_true(res)
+  testthat::expect_no_warning(Require::Require("Require", install = FALSE))
+})
+
 # ---------------------------------------------------------------------------
 # 2. pakBuildFailReason()
 # ---------------------------------------------------------------------------
@@ -832,33 +845,25 @@ test_that("versionChanged is FALSE when preVer and installedVer differ only by d
   # (no-op) pak call.
   # Fix: add compareVersion(preVer, installedVer) == 0L guard.
 
-  for (usePak in c(TRUE, FALSE)) {
-    withr::with_options(list(Require.usePak = usePak), {
+  installedVer <- "3.2-1"   # from installed.packages()
+  preVer_dot   <- "3.2.1"   # from as.character(packageVersion(...))
+  preVer_dash  <- "3.2-1"   # identical strings
 
-      installedVer <- "3.2-1"   # from installed.packages()
-      preVer_dot   <- "3.2.1"   # from as.character(packageVersion(...))
-      preVer_dash  <- "3.2-1"   # identical strings
+  versionChanged_old_dot  <- !is.na(preVer_dot) &&
+                              !isTRUE(identical(preVer_dot, installedVer))
+  versionChanged_new_dot  <- !is.na(preVer_dot) &&
+                              !isTRUE(identical(preVer_dot, installedVer)) &&
+                              !isTRUE(compareVersion(preVer_dot, installedVer) == 0L)
+  versionChanged_new_dash <- !is.na(preVer_dash) &&
+                              !isTRUE(identical(preVer_dash, installedVer)) &&
+                              !isTRUE(compareVersion(preVer_dash, installedVer) == 0L)
 
-      versionChanged_old_dot  <- !is.na(preVer_dot) &&
-                                  !isTRUE(identical(preVer_dot, installedVer))
-      versionChanged_new_dot  <- !is.na(preVer_dot) &&
-                                  !isTRUE(identical(preVer_dot, installedVer)) &&
-                                  !isTRUE(compareVersion(preVer_dot, installedVer) == 0L)
-      versionChanged_new_dash <- !is.na(preVer_dash) &&
-                                  !isTRUE(identical(preVer_dash, installedVer)) &&
-                                  !isTRUE(compareVersion(preVer_dash, installedVer) == 0L)
-
-      testthat::expect_true(versionChanged_old_dot,
-        info = paste0("usePak=", usePak,
-                      ": old logic fires spuriously on dot-vs-dash ('3.2.1' vs '3.2-1')"))
-      testthat::expect_false(versionChanged_new_dot,
-        info = paste0("usePak=", usePak,
-                      ": new logic must NOT fire when '3.2.1' and '3.2-1' are semantically equal"))
-      testthat::expect_false(versionChanged_new_dash,
-        info = paste0("usePak=", usePak,
-                      ": new logic must NOT fire for identical dash strings"))
-    })
-  }
+  testthat::expect_true(versionChanged_old_dot,
+    info = "old logic fires spuriously on dot-vs-dash ('3.2.1' vs '3.2-1')")
+  testthat::expect_false(versionChanged_new_dot,
+    info = "new logic must NOT fire when '3.2.1' and '3.2-1' are semantically equal")
+  testthat::expect_false(versionChanged_new_dash,
+    info = "new logic must NOT fire for identical dash strings")
 })
 
 # ---------------------------------------------------------------------------
@@ -1197,10 +1202,9 @@ test_that("pinInstalledForPak returns input unchanged when libPath is empty", {
 # cachePkgDir() consolidation
 #
 # `cachePkgDir()` is the single getter for the package-tarball cache:
-#   * usePak = TRUE  -> pak::cache_summary()$cachepath
-#   * usePak = FALSE -> legacy <cacheDir>/packages/<Rver>
+# pak::cache_summary()$cachepath.
 #
-# `.requirePkgInfoDir()` stays at the legacy path regardless of pak mode --
+# `.requirePkgInfoDir()` stays at <cacheDir>/packages/<Rver> --
 # it holds Require's own bookkeeping (SHA DB, mirrors.csv, pkgDepDB, etc.)
 # which pak doesn't know about. Together these split a previously-overloaded
 # concept and let `R_USER_CACHE_DIR` be the single env-var knob for shared
@@ -1221,26 +1225,8 @@ test_that("cachePkgDir() returns pak's cache path in pak mode", {
   })
 })
 
-test_that("cachePkgDir() returns legacy path when usePak = FALSE", {
-  withr::with_options(list(Require.usePak = FALSE), {
-    legacy <- Require::cachePkgDir()
-    testthat::expect_true(grepl(paste0("packages/", Require:::versionMajorMinor(), "$"),
-                                legacy),
-      info = "non-pak path must be <cacheDir>/packages/<Rver>")
-    testthat::expect_true(startsWith(legacy, Require:::cacheDir()),
-      info = "non-pak path must be a child of cacheDir()")
-  })
-})
-
-test_that(".requirePkgInfoDir() is stable across usePak setting", {
-  withr::with_options(list(Require.usePak = TRUE), {
-    inPak  <- Require:::.requirePkgInfoDir()
-  })
-  withr::with_options(list(Require.usePak = FALSE), {
-    noPak <- Require:::.requirePkgInfoDir()
-  })
-  testthat::expect_identical(inPak, noPak,
-    info = "Require's bookkeeping dir must not move when pak is toggled")
+test_that(".requirePkgInfoDir() keeps the <cacheDir>/packages/<Rver> layout", {
+  inPak <- Require:::.requirePkgInfoDir()
   testthat::expect_true(grepl(paste0("packages/", Require:::versionMajorMinor(), "$"),
                               inPak),
     info = ".requirePkgInfoDir() must keep the legacy <cacheDir>/packages/<Rver> layout")
@@ -1293,26 +1279,6 @@ test_that("cacheClearPackages(packages=...) delegates to pak::cache_delete()", {
     info = "with `packages` arg, full clean must NOT be called")
   testthat::expect_identical(deleteArgs$package, c("ps", "callr"),
     info = "package names must be forwarded as `package =` arg to pak::cache_delete()")
-})
-
-test_that("cacheClearPackages() under usePak=FALSE keeps walking the legacy bookkeeping dir", {
-  ## When usePak is off, the function must NOT invoke pak's API. We
-  ## verify by mocking pak's funcs to fail loudly and confirming neither
-  ## is invoked.
-  skip_if_not_installed("pak")
-  testthat::local_mocked_bindings(
-    cache_clean = function() stop("pak::cache_clean called under usePak=FALSE"),
-    cache_delete = function(...) stop("pak::cache_delete called under usePak=FALSE"),
-    .package = "pak"
-  )
-  withr::with_options(list(Require.usePak = FALSE), {
-    res <- tryCatch(
-      Require::cacheClearPackages(ask = FALSE, verbose = -1),
-      error = function(e) e
-    )
-    testthat::expect_false(inherits(res, "error"),
-      info = "legacy path must not call pak's API")
-  })
 })
 
 # ---------------------------------------------------------------------------

@@ -18,9 +18,9 @@ require system specific compilation.}
 A sorted concatenation of the 3 input parameters.
 }
 \description{
-The list of R packages that \code{Require} installs from source on Linux, even if
-the \code{getOptions("repos")} is a binary repository. This list can be updated by
-the user by modifying the options \code{Require.spatialPkgs} or
-\code{Require.otherPkgs}. Default "force source only packages" are visible with
-\code{RequireOptions()}.
+Deprecated. This was the list of R packages that the non-pak install path
+installed from source on Linux, even if \code{getOptions("repos")} was a binary
+repository. That path has been removed, and the list no longer affects
+installation. The function still returns the list, built from the options
+\code{Require.spatialPkgs} and \code{Require.otherPkgs}.
 }

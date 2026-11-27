@@ -105,6 +105,7 @@ pkgDep <- function(packages,
                    Additional_repositories = FALSE, ...) {
 
   stPkgDep <- Sys.time()
+  warnUsePakFalse()
   libPaths <- dealWithMissingLibPaths(libPaths, ...)
   packages <- parseMultiLinePackages(packages)
 

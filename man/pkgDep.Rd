@@ -138,14 +138,11 @@ then \code{which} will be ignored.}
 \item{linkingTo}{Logical. Include packages listed in "LinkingTo". Default
 \code{TRUE}.}
 
-\item{repos}{The remote repository (e.g., a CRAN mirror), passed to either
-\code{install.packages}, \code{install_github} or \code{installVersions}.
-\strong{When \code{options(Require.usePak = TRUE)}:} \code{repos} is added to pak's repository
-list via \code{options(repos)}. However, pak always includes CRAN and Bioconductor as
-built-in defaults regardless of this setting -- \code{repos} can only \emph{add} sources,
-it cannot prevent pak from also searching CRAN. This differs from the default
-(\code{usePak = FALSE}) behaviour where \code{repos} strictly controls which repositories
-are used. Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
+\item{repos}{The remote repository (e.g., a CRAN mirror). \code{repos} is added to
+pak's repository list via \code{options(repos)}. However, pak always includes CRAN
+and Bioconductor as built-in defaults regardless of this setting -- \code{repos}
+can only \emph{add} sources, it cannot prevent pak from also searching CRAN.
+Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
 
 \item{keepVersionNumber}{Logical. If \code{TRUE}, then the package dependencies
 returned will include version number. Default is \code{FALSE}}

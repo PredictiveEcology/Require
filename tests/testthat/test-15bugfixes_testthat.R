@@ -1,57 +1,3 @@
-test_that(".DESCFileFull uses basename for file:// Repository URLs", {
-  # Regression test: when Repository is a file:// URL (locally cached archive),
-  # the download URL must use basename(PackageUrl) because local cache files are
-  # stored flat (no Package/ subdirectory), unlike remote CRAN archive URLs.
-  # Bug: file.path("file:///path", "pkg/pkg_1.0.tar.gz") produced a
-  # file:////path/pkg/pkg_1.0.tar.gz URL that could never be found.
-
-  td <- Require:::tempdir2("test_DESCFileFull")
-  on.exit(unlink(td, recursive = TRUE), add = TRUE)
-
-  pkg <- "fakepkg"
-  ver <- "1.0"
-  tarname <- paste0(pkg, "_", ver, ".tar.gz")
-
-  # Build a minimal package tarball: fakepkg/DESCRIPTION inside the archive
-  srcDir <- file.path(td, "src")
-  pkgDir <- file.path(srcDir, pkg)
-  dir.create(pkgDir, recursive = TRUE)
-  writeLines(c(
-    paste0("Package: ", pkg),
-    paste0("Version: ", ver),
-    "Title: Fake Package",
-    "Description: Fake package for testing.",
-    "License: GPL-3"
-  ), file.path(pkgDir, "DESCRIPTION"))
-
-  # Store tarball flat in the cache dir (no Package/ subdir) — local cache layout
-  cacheDir <- file.path(td, "cache")
-  dir.create(cacheDir)
-  tarfile <- file.path(cacheDir, tarname)
-  withr::with_dir(srcDir, utils::tar(tarfile, files = pkg, compression = "gzip", tar = "internal"))
-
-  # PackageUrl has the CRAN archive subdir layout (Package/file.tar.gz),
-  # but the actual file is flat in cacheDir
-  PackageUrl <- file.path(pkg, tarname)        # "fakepkg/fakepkg_1.0.tar.gz"
-  Repository <- paste0("file:///", cacheDir)   # "file:///path/to/cache"
-
-  extractDir <- file.path(td, "extract")
-  dir.create(extractDir)
-
-  result <- suppressMessages(
-    Require:::.DESCFileFull(
-      PackageUrl = PackageUrl,
-      verbose = -2,
-      Repository = Repository,
-      Package = pkg,
-      tmpdir = extractDir
-    )
-  )
-
-  testthat::expect_true(file.exists(result))
-  testthat::expect_match(basename(result), "DESCRIPTION")
-})
-
 test_that("useLoadedIfSufficient does not satisfy `(HEAD)` pins", {
   # `(HEAD)` in a Require ref means "the current tip of the named branch",
   # e.g. `account/repo@somebranch (HEAD)`. A loaded namespace cannot satisfy
@@ -97,104 +43,6 @@ test_that("useLoadedIfSufficient does not satisfy `(HEAD)` pins", {
   # regression target, so we leave the row-2 sanity assertion off.
 })
 
-
-test_that("allInPakCache refuses the shortcut when any row has a (HEAD) pin", {
-  # `(HEAD)` means "the current tip of the branch" -- which can only be
-  # resolved online. Even if a cached tarball for the package exists, we
-  # have no way of knowing it represents the *current* tip, so the
-  # shortcut must decline and let pak's resolver hit the network.
-  skip_if_not_installed("pak")
-  skip_if_not_installed("data.table")
-
-  fakeTar <- tempfile(fileext = ".tar.gz"); file.create(fakeTar)
-  on.exit(unlink(fakeTar), add = TRUE)
-
-  fakeCache <- data.frame(
-    package  = "fpCompare",
-    version  = "0.2.4",
-    platform = "source",
-    fullpath = fakeTar,
-    stringsAsFactors = FALSE
-  )
-
-  pkgDT_plain <- data.table::data.table(
-    Package         = "fpCompare",
-    packageFullName = "PredictiveEcology/fpCompare@development",
-    needInstall     = Require:::.txtInstall,
-    versionSpec     = NA_character_,
-    inequality      = NA_character_
-  )
-  pkgDT_head <- data.table::data.table(
-    Package         = "fpCompare",
-    packageFullName = "PredictiveEcology/fpCompare@development (HEAD)",
-    needInstall     = Require:::.txtInstall,
-    versionSpec     = NA_character_,
-    inequality      = NA_character_
-  )
-
-  testthat::with_mocked_bindings(
-    cache_list = function(...) fakeCache,
-    .package = "pak",
-    {
-      expect_true(Require:::allInPakCache(pkgDT_plain),
-                  info = "plain GitHub ref + cached tarball -> shortcut OK")
-      expect_false(Require:::allInPakCache(pkgDT_head),
-                   info = "(HEAD) pin -> must go online to resolve current tip")
-    }
-  )
-})
-
-test_that("allInPakCache honours version constraints", {
-  # Cache-shortcut gate: a cached version that doesn't satisfy the user's
-  # version constraint should NOT count as "in cache" -- we must go
-  # online to look for a satisfying build. Verify via mocked
-  # `pak::cache_list` returning a stale version.
-  skip_if_not_installed("pak")
-  skip_if_not_installed("data.table")
-
-  fakeTar <- tempfile(fileext = ".tar.gz"); file.create(fakeTar)
-  on.exit(unlink(fakeTar), add = TRUE)
-
-  fakeCache <- data.frame(
-    package  = "dplyr",
-    version  = "1.2.1",
-    platform = "source",
-    fullpath = fakeTar,
-    stringsAsFactors = FALSE
-  )
-
-  pkgDT_unconstrained <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = NA_character_,
-    inequality  = NA_character_
-  )
-  pkgDT_satisfied <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = "1.0.0",
-    inequality  = ">="
-  )
-  pkgDT_unsatisfied <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = "2.0.0",
-    inequality  = ">="
-  )
-
-  testthat::with_mocked_bindings(
-    cache_list = function(...) fakeCache,
-    .package = "pak",
-    {
-      expect_true(Require:::allInPakCache(pkgDT_unconstrained),
-                  info = "no constraint -> cached 1.2.1 is enough")
-      expect_true(Require:::allInPakCache(pkgDT_satisfied),
-                  info = "1.2.1 satisfies >= 1.0.0 -> cache is enough")
-      expect_false(Require:::allInPakCache(pkgDT_unsatisfied),
-                   info = "1.2.1 does NOT satisfy >= 2.0.0 -> must go online")
-    }
-  )
-})
 
 test_that("pakOfflineInstall routes .zip/.tgz binaries through local:: refs", {
   # Regression on Windows: with PPM single-arch binaries cached
@@ -442,8 +290,8 @@ test_that("useLoadedIfSufficient refuses to short-circuit when files were remove
 
 test_that("Require(install = FALSE) skips pak/CRAN dep resolution", {
   # Regression: with install = FALSE the user wants to load already-installed
-  # packages, nothing more. Running pak::pkg_deps (usePak = TRUE) or pkgDep
-  # (usePak = FALSE) reaches CRAN, which on Windows + RStudio triggers
+  # packages, nothing more. Running pak::pkg_deps
+  # reaches CRAN, which on Windows + RStudio triggers
   # .rs.downloadFile(CRAN_mirrors.csv) -> SSL warning; the pak path also
   # emits a "switching to per-package resolution" Note even when there's
   # nothing to do. The fix short-circuits to toPkgDTFull() before either
@@ -458,13 +306,6 @@ test_that("Require(install = FALSE) skips pak/CRAN dep resolution", {
   expect_true(res)
   expect_false(any(grepl("per-package resolution", msgs_pak)))
   expect_false(any(grepl("CRAN_mirrors", msgs_pak)))
-
-  msgs_legacy <- withr::with_options(
-    list(Require.usePak = FALSE, Require.verbose = 1),
-    capture.output(type = "message",
-                   res2 <- Require::Require("Require", install = FALSE))
-  )
-  expect_true(res2)
 })
 
 test_that("parseMultiLinePackages expands heredoc-style multi-line strings", {
@@ -528,7 +369,7 @@ test_that("Require accepts a multi-line string of packages (issue #147)", {
     # ggplot2 (intentionally commented out)
   "
   res <- withr::with_options(
-    list(Require.usePak = FALSE, Require.standAlone = FALSE),
+    list(Require.standAlone = FALSE),
     Require::Require(block, install = FALSE)
   )
   # Both packages reach the load step (`install = FALSE`, both already installed)
@@ -563,7 +404,7 @@ test_that("Require accepts an unquoted `{...}` block", {
   # See multi-line-string test above for why `Require.standAlone = FALSE` is
   # set: same fresh-install-libPath interaction.
   res <- withr::with_options(
-    list(Require.usePak = FALSE, Require.standAlone = FALSE),
+    list(Require.standAlone = FALSE),
     Require::Require({
       Require
       data.table
@@ -1050,24 +891,6 @@ test_that("clonablePackages() never offers pak/callr/processx/cli for cloning", 
   }
   out <- Require:::clonablePackages(lib, pkgs)$Package
   expect_identical(out, "tinyCloneKeep")
-})
-
-test_that("ensurePakInProjectLib() is a no-op when Require.usePak is FALSE", {
-  installCalled <- FALSE
-  withr::with_options(
-    list(Require.usePak = FALSE),
-    {
-      testthat::with_mocked_bindings(
-        install.packages = function(...) { installCalled <<- TRUE; invisible() },
-        .package = "utils",
-        {
-          Require:::ensurePakInProjectLib(tempfile("noPak"))
-        }
-      )
-    }
-  )
-  expect_false(installCalled,
-               info = "install.packages should never be called when usePak = FALSE")
 })
 
 test_that("Require.forcePakReinstall = TRUE forces reinstall even when pak is in projLib", {

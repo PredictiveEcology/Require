@@ -40,7 +40,6 @@ Imports:
     methods,
     pak,
     processx,
-    sys,
     tools,
     utils
 Suggests:
