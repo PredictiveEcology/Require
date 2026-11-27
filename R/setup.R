@@ -167,49 +167,6 @@ cachePkgDir <- function(create) {
   d
 }
 
-removeOldFlatCachePkgs <- function(verbose = getOption("Require.verbose")) {
-  pe <- pkgEnv()
-  if (!is.null(pe[["oldFlatCacheChecked"]])) return(invisible(NULL))
-  pe[["oldFlatCacheChecked"]] <- TRUE
-
-  ## Migration helper for #143's flat-cache layout: tarballs that used to
-  ## live directly in Require's `<cacheDir>/packages/<Rver>` before the
-  ## repos-specific-subdir rework. After `cachePkgDir()` was repurposed
-  ## as a pak wrapper, the flat dir is the bookkeeping dir, not pak's
-  ## cache.
-  flatDir <- .requirePkgInfoDir()
-  if (!dir.exists(flatDir)) return(invisible(NULL))
-
-  # Package files are directly in the flat dir (not in subdirs); subdirs belong to the new scheme
-  allEntries <- dir(flatDir, full.names = TRUE)
-  pkgPat <- "\\.tar\\.gz$|\\.zip$|\\.tgz$"
-  oldFiles <- allEntries[!dir.exists(allEntries) & grepl(pkgPat, allEntries)]
-
-  if (length(oldFiles)) {
-    messageVerbose(
-      "Removing ", length(oldFiles), " package file(s) from old flat cache location ",
-      "(", flatDir, "); they will be re-downloaded into repos-specific subdirectories.",
-      verbose = verbose, verboseLevel = 1
-    )
-    unlink(oldFiles)
-  }
-  invisible(NULL)
-}
-
-cachePkgDirForRepo <- function(repos, create = FALSE) {
-  # Normalize to just protocol+host so that "https://cloud.r-project.org/src/contrib"
-  # and "https://cloud.r-project.org" map to the same cache subdirectory.
-  # Lives under Require's bookkeeping dir (legacy non-pak download path);
-  # pak's own cache has its own per-repo layout we don't touch.
-  normalized <- sub("^(https?://[^/]+).*", "\\1", repos)
-  sanitized <- gsub("https|[:/]", "", normalized)
-  d <- file.path(.requirePkgInfoDir(), sanitized)
-  if (isTRUE(create)) {
-    d <- vapply(d, checkPath, character(1), create = TRUE)
-  }
-  d
-}
-
 RequireGitHubCacheDir <- function(create) {
   if (missing(create)) {
     create <- FALSE

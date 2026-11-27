@@ -238,7 +238,4 @@ rmExtraSpaces <- function(string) {
 
 
 grepExtractPkgs <- ".*\\([ \n\t]*(<*>*=*)[ \n\t]*(.*)\\)"
-grepExtractPkgsFilename <-
-  "^[[:alpha:]].*_([0-9]+[.\\-][0-9]+[.\\-][0-9]+[.\\-]*[0-9]*)(_.*)(\\.zip|\\.tar.gz)"
-
 .grepR <- "^ *R( |\\(|$)"

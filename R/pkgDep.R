@@ -589,12 +589,6 @@ whichToDILES <- function(which) {
     "utils"
   )
 
-DESCRIPTIONFileDepsV <-
-  Vectorize(DESCRIPTIONFileDeps,
-    vectorize.args = "desc_path",
-    SIMPLIFY = FALSE
-  )
-
 #' Package dependencies when one or more packages removed
 #'
 #' This is primarily for package developers. It allows the testing of what the
@@ -1024,55 +1018,12 @@ isAre <- function(l, v) {
   singularPlural(c("is", "are"), l, v)
 }
 
-hasHave <- function(l, v) {
-  singularPlural(c("has", "have"), l, v)
-}
-
 singularPlural <- function(singPlur, l, v) {
   ## `v` is a count, `l` an object whose length is the count. When both are
   ## supplied `v` wins, as it always has -- its assignment came second.
   singPlur[(if (!missing(v)) v > 1 else length(l) > 1) + 1]
 }
 
-
-prependSelf <- function(deps, includeSelf) {
-  if (isTRUE(includeSelf)) {
-    deps <- Map(pkgDepDT = deps, nam = names(deps), function(pkgDepDT, nam) {
-      depsInner <- pkgDepDT
-      alreadyHasSelf <- identical(extractPkgName(pkgDepDT$packageFullName[1]), extractPkgName(nam))
-      # alreadyHasSelf <- startsWith(pkgDepDT[1], trimVersionNumber(nam))
-      if (!isTRUE(alreadyHasSelf)) {
-        depsInner <- rbindlist(list(toPkgDepDT(nam), pkgDepDT), fill = TRUE, use.names = TRUE)
-      }
-
-      return(depsInner)
-    })
-  }
-  deps
-}
-
-getAvailablePackagesIfNeeded <-
-  function(packages, repos, purge, verbose, type) {
-    if (is.data.table(packages)) {
-      pkgDT <- packages
-    } else {
-      pkgDT <- parseGitHub(packages)
-    }
-    isCRAN <- pkgDT[["repoLocation"]] %in% "CRAN"
-
-    if (any(isCRAN %in% TRUE)) {
-      ap <-
-        available.packagesCached(
-          repos = repos,
-          purge = purge,
-          verbose = verbose,
-          type = type
-        )
-    } else {
-      ap <- NULL
-    }
-    ap
-  }
 
 #' Clear cached package tarballs
 #'
@@ -1230,46 +1181,6 @@ depsImpsSugsLinksToWhich <- function(depends, imports, suggests, linkingTo, whic
 }
 
 
-installedVersionOKPrecise <- function(pkgDT, libPaths) {
-  # pkgload steals system.file but fails under some conditions, not sure what...
-  withCallingHandlers(
-    pkgDT[, localFiles := base::system.file("DESCRIPTION", package = Package), by = "Package"],
-    warning = function(w) {
-      if (isTRUE(any(grepl("cannot open compressed file", w$message))))
-        invokeRestart("muffleWarning")
-    })
-  fe <- nzchar(pkgDT$localFiles)
-  if (any(fe)) {
-    pkgDT[fe, localRepo := DESCRIPTIONFileOtherV(localFiles, "RemoteRepo")]
-    pkgDT[fe, localUsername := DESCRIPTIONFileOtherV(localFiles, "RemoteUsername")]
-    pkgDT[fe, localBranch := DESCRIPTIONFileOtherV(localFiles, "RemoteRef")]
-    pkgDT[fe, installedSha := DESCRIPTIONFileOtherV(localFiles, "RemoteSha")]
-  }
-  if (any(!fe)) {
-    pkgDT[!fe, localRepo := NA]
-    pkgDT[!fe, localUsername := NA]
-    pkgDT[!fe, localBranch := NA]
-    pkgDT[!fe, installedSha := NA]
-  }
-
-  pkgDT <- installedVers(pkgDT, libPaths = libPaths)
-
-  if (isTRUE(any(pkgDT$installed %in% TRUE))) {
-    brOrSha <- pkgDT$Branch == pkgDT$localBranch |
-      pkgDT$Branch == pkgDT$installedSha
-
-    installedNotOK <- pkgDT$Account != pkgDT$localUsername |
-      pkgDT$Repo != pkgDT$localRepo |
-      brOrSha %in% FALSE
-
-  } else {
-    installedNotOK <- NA
-  }
-  set(pkgDT, NULL, "installedVersionOK", installedNotOK %in% FALSE)
-  pkgDT
-}
-
-
 toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
   if (missing(pkg))
     pkg <- packageFullName
@@ -1331,152 +1242,6 @@ toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
   }
   pkgDepDT
 }
-
-
-getAvailablePackagesCheckAdditRepos <- function(pkgDepDTList2, pkgDepDT, repos, verbose, type, ap = NULL) {
-  #
-  anyNewAdditionalRepositories <-
-    unlist(lapply(pkgDepDTList2, function(dt)
-      if (is.null(dt$Additional_repositories)) NULL else unique(dt$Additional_repositories)))
-  if (!is.null(anyNewAdditionalRepositories) || is.null(ap)) {
-
-
-    isDT <- vapply(pkgDepDTList2, is.data.table, FUN.VALUE = logical(1))
-    if (any(isDT)) {
-      if (any(!isDT))
-        pkgDepDTList2 <- pkgDepDTList2[isDT]
-      if (missing(pkgDepDT))
-        pkgDepDT <- rbindlist(pkgDepDTList2, fill = TRUE, use.names = TRUE)
-      additionalRepos <- lapply(pkgDepDTList2, function(DT)
-        if (!is.null(DT$Additional_repositories)) unique(DT$Additional_repositories) else NULL)
-      uniqueAdditionalRepos <- vapply(additionalRepos, function(ar) paste(sort(ar), collapse = "__"), FUN.VALUE = character(1))
-      uniques <- as.integer(factor(paste0(seq(uniqueAdditionalRepos), uniqueAdditionalRepos)))
-      hasAdditionalRepos <- vapply(additionalRepos, function(ar) NROW(ar) > 0, FUN.VALUE = logical(1))
-      if (sum(hasAdditionalRepos)) {
-        ap <- lapply(uniques, function(un) {
-          DT <- rbindlist(pkgDepDTList2[un], fill = TRUE, use.names = TRUE)
-          repos <- c(repos, na.omit(unique(DT$Additional_repositories)))
-          needPurge <- FALSE
-          for (i in 1:2) {
-            ap <-
-              getAvailablePackagesIfNeeded(DT, repos, purge = needPurge, verbose, type)
-            if (!is.null(ap)) {
-              repo1 <- noHttp(repos)
-              haveRepos <- unlist(lapply(repo1, function(re) any(startsWith(noHttp(unique(ap$Repository)), re))))
-              needPurge <- !all(haveRepos)
-            }
-            if (needPurge %in% FALSE)
-              break
-          }
-          ap
-        })
-        ap <- unique(rbindlist(ap, use.names = TRUE, fill = TRUE))
-      } else {
-        if (is.null(ap))
-          ap <-
-            getAvailablePackagesIfNeeded(pkgDepDT, repos, purge = FALSE, verbose, type)
-      }
-    }
-  }
-  ap
-}
-
-
-
-getArchiveDetailsInnerMemoise <- function(...) {
-  if (getOption("Require.useMemoise", TRUE)) {
-    dots <- list(...)
-    if (is.null(envPkgDepArchiveDetailsInner())) {
-      envPkgDepArchiveDetailsInnerCreate()
-    }
-    ret <- NULL
-    ss <- match.call(definition = getArchiveDetailsInner)
-    Package <- eval(ss$Package, envir = parent.frame())
-    if (!exists(Package, envir = envPkgDepArchiveDetailsInner(), inherits = FALSE)) {
-      assign(Package, list(), envir = envPkgDepArchiveDetailsInner())
-      # envPkgDepArchiveDetailsInner()[[Package]] <- list()
-    } else {
-      if (length(envPkgDepArchiveDetailsInner()[[Package]]) > 0) {
-        # This is trigger
-        prevInOuts <- envPkgDepArchiveDetailsInner()[[Package]][[2]]
-        whIdent <- identical(prevInOuts$input, dots[[2]])
-        if (any(whIdent)) {
-          ret <- prevInOuts$output
-        }
-      }
-
-    }
-    if (is.null(ret)) {
-      # inputs <- dots[[2]]
-      inputs <- data.table::copy(dots[[2]])  # just take ava argument -- it has everything that is relevant
-      ret <- getArchiveDetailsInner(...)
-      assign(Package,
-             list(envPkgDepArchiveDetailsInner()[[Package]], list(input = inputs, output = ret)),
-             envir = envPkgDepArchiveDetailsInner())
-      # envPkgDepArchiveDetailsInner()[[Package]] <-
-      #   list(envPkgDepArchiveDetailsInner()[[Package]], list(input = inputs, output = ret))
-    }
-  } else {
-    ret <- getArchiveDetailsInner(...)
-  }
-
-  return(ret)
-}
-
-noHttp <- function(url) {
-  gsub("^http.*://", "", url)
-}
-
-
-getVersionOptionPkgEnv <- function(psnNoVersion, verNum, inequ) {
-  pat <- paste0(psnNoVersion)
-  pat <- gsub("[[:punct:]]| ", "_", pat)
-  nams <- names(as.list(envPkgDepDeps()))
-  if (!is.null(nams)) {
-    versions <- Map(pa = pat, ver = verNum, ineq = inequ, #MoreArgs = list(nam = nams),
-                function(pa, ver, ineq) {
-                  sw <- startsWith(prefix = pa, nams)
-                  if (any(sw)) {
-                    # if (all(sw %in% FALSE))
-                    #   sw <- grep(pa, nams)
-                    nams <- nams[sw]
-                    # nams <- nams[have]
-
-                    poss <- get0(nams, envir = envPkgDepDeps())
-                    versions <- extractVersionNumber(names(poss))
-                    # have <- ls(envPkgDepDeps(), pattern = pat) # TOO SLOW APPARENTLY
-                    # versions <- gsub(paste0("^", pa, "\\_\\_*([[:alnum:]]{40})|[(.+)\\_\\_+].+$"), "\\1", nams)
-                    if (!is.null(ineq)) {
-                      if (!is.na(ineq)) {
-                        if (length(versions) > 0) {
-                          okVers <- compareVersion2(gsub("_", "\\.", versions),
-                                                    versionSpec = ver, inequality = ineq)
-                          if (any(!okVers)) {
-                            versions[!okVers] <- ""
-                          }
-                        }
-                      }
-                    }
-                    noSavedOption <- nchar(versions) == 0
-                    if (!is.null(ver))
-                      if (any(noSavedOption))
-                        versions[noSavedOption] <- verNum[noSavedOption]
-                    if (length(versions) > 1)
-                      versions <- tail(versions, 1)
-                    versions
-                  } else {
-                    NULL
-                  }
-                })
-  } else {
-    versions <- NULL
-  }
-
-  versions
-
-}
-
-
 
 
 #' @description
