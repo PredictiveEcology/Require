@@ -1,5 +1,11 @@
 # Require (development version)
 
+## Removed
+
+* The non-pak install path is gone; pak now resolves and installs everything. `options(Require.usePak = FALSE)` (or `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per session.
+* The `install.packages` snapshot installer is gone, with its options `Require.snapshotInstaller*`. A snapshot (`Require(packageVersionFile = )`) always installs through pak.
+* `options(Require.useCranCache)` is removed. `sourcePkgs()` and `dlGitHubDESCRIPTION()` are deprecated; `Require.otherPkgs` and `Require.spatialPkgs` no longer affect installation. `sys` is no longer imported.
+
 ## New features
 
 * `install = "HEAD"`, or `options(Require.install = "HEAD")`, installs every requested package, GitHub or CRAN, if missing and updates it if not current: to the latest commit of its branch (GitHub) or the newest release (CRAN), as if each were written `"pkg (HEAD)"`. This replaces a minimum version (`>=`), as modules usually write, and other requests for the same package; a package with an exact or maximum version is kept as requested. Dependencies are updated only when they fail a version floor, like `pak::pak(upgrade = FALSE)`. Packages already loaded are installed too, with the usual "Please restart R" warning. New `UpdateOrInstall()` is `Install(packages, install = "HEAD", ...)`. Set the option before `setupProject()` to update all of a project's packages. `Install()` now also takes `"force"` and `"HEAD"` from `Require.install`.
@@ -13,6 +19,10 @@
 ## Bug fixes
 
 * `Require()`, `Install()` and `UpdateOrInstall()` no longer print "Installed N packages" when pak kept every package as it was. A package counts as kept when pak did not rewrite its `DESCRIPTION` (mtime, size and Built unchanged); a same-version reinstall (for example `install = "HEAD"`) still counts as installed, and still gives the "Please restart R" warning for a loaded package. A kept package is marked `OK; kept (unchanged)` instead of `OK` in the `installResult` column of `returnDetails = TRUE` output; it still loads. The commit of an installed package (RemoteSha, else GithubSHA1) is now read in one place, `installedSHA()`.
+* `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
+* When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
+* `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
+* `pkgDepIfDepRemoved()$IfRemoved` now lists the packages that go with each direct dependency, as documented; it listed the ones that stay.
 
 * `Require.cloneFrom` now copies packages and never hard-links them. Hard links made libraries share files, so when two runs cloned into one library at once (2026-11-25), one overwrote the other's links and emptied 26,525 package files in every library that shared them. Each package is copied into a working folder inside the destination library and renamed into place, so a clone replaces the whole package folder (an existing folder is renamed aside, then removed). The destination library is locked (`00LOCK-RequireClone`, holding its owner's process id and host) while it is cloned into; the lock is refreshed after each package, and taken over only if its owner has died (or, on another host or on Windows, after six hours). Leftover working folders of an interrupted clone are removed. The pak copy that `Install()` puts into a project library is a copy now, not a symlink. Copying 195 packages took 1-5 s against 0.7 s for hard links, 50 s for pak from its cache and about 15 min for a fresh install. The crancache staging in `doCranCacheCheck()` copies too. `linkOrCopy()` is kept, because SpaDES.project imports it, but Require no longer calls it.
 * `setLibPaths(updateRprofile = TRUE)` no longer writes a stray `}` into `.Rprofile`, after which R failed at startup with "unexpected 'else'" (a regression from adding `verbose` to the call in #234). Library paths are written as escaped strings, so a Windows path (`C:\Users\...`) no longer breaks the file. The block is now a fixed template rather than the deparsed source of `setLibPaths()` with lines deleted by count. The start and end markers and header lines are unchanged, so `setupOff()` and existing files work as before.

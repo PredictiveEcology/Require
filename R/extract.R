@@ -60,11 +60,9 @@ extractVersionNumber <- function(pkgs, filenames) {
     out[hasVersionNum] <- gsub(grepExtractPkgs, "\\2", pkgsBare[hasVersionNum], perl = FALSE)
     ## Also handle pak's "pkg@ver" form -- skip GitHub refs (owner/repo@sha)
     ## by requiring no "/" in the part before "@".
-    if (isTRUE(getOption("Require.usePak", FALSE))) {
-      atForm <- is.na(out) & grepl("@", pkgsBare, fixed = TRUE) &
-        !grepl("/", sub("@.*$", "", pkgsBare), fixed = TRUE)
-      out[atForm] <- sub("^[^@]+@", "", pkgsBare[atForm])
-    }
+    atForm <- is.na(out) & grepl("@", pkgsBare, fixed = TRUE) &
+      !grepl("/", sub("@.*$", "", pkgsBare), fixed = TRUE)
+    out[atForm] <- sub("^[^@]+@", "", pkgsBare[atForm])
   } else {
     if (!missing(filenames)) {
       fnsSplit <- strsplit(basename(filenames), "_")
@@ -220,14 +218,11 @@ trimVersionNumber <- function(pkgs) {
         pkgs[!nas][ew] <- gsub(paste0("\n|\t|", .grepVersionNumber), "", pkgs[!nas][ew])
       }
       ## pak "pkg@ver" form. Skip GitHub refs (owner/repo@sha) by requiring
-      ## no "/" before the "@". Only active when usePak so non-pak callers
-      ## keep their existing behavior.
-      if (isTRUE(getOption("Require.usePak", FALSE))) {
-        atForm <- grepl("@", pkgs[!nas], fixed = TRUE) &
-          !grepl("/", sub("@.*$", "", pkgs[!nas]), fixed = TRUE)
-        if (any(atForm)) {
-          pkgs[!nas][atForm] <- sub("@.+$", "", pkgs[!nas][atForm])
-        }
+      ## no "/" before the "@".
+      atForm <- grepl("@", pkgs[!nas], fixed = TRUE) &
+        !grepl("/", sub("@.*$", "", pkgs[!nas]), fixed = TRUE)
+      if (any(atForm)) {
+        pkgs[!nas][atForm] <- sub("@.+$", "", pkgs[!nas][atForm])
       }
     }
     pkgs
@@ -243,7 +238,4 @@ rmExtraSpaces <- function(string) {
 
 
 grepExtractPkgs <- ".*\\([ \n\t]*(<*>*=*)[ \n\t]*(.*)\\)"
-grepExtractPkgsFilename <-
-  "^[[:alpha:]].*_([0-9]+[.\\-][0-9]+[.\\-][0-9]+[.\\-]*[0-9]*)(_.*)(\\.zip|\\.tar.gz)"
-
 .grepR <- "^ *R( |\\(|$)"

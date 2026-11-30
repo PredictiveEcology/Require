@@ -15,15 +15,11 @@ test_that("test 11", {
       warns <- capture_warnings(
         Install("kevanrastelle/MPBforecasting")
       )))
-  if (!isTRUE(getOption("Require.usePak"))) {
-    expect_match(err$message, regexp = .txtDidYouSpell)
-  } else {
-    # pak surfaces a misspelled GitHub user as a warning, not an error.
-    # Require's pak-path archive fallback now appends the same spelling hint
-    # the non-pak path emits, so the user gets actionable guidance.
-    expect_true(any(grepl(.txtDidYouSpell, warns, fixed = TRUE)),
-                info = paste("warns =", paste(warns, collapse = " | ")))
-  }
+  # pak surfaces a misspelled GitHub user as a warning, not an error.
+  # Require's pak-path archive fallback now appends the same spelling hint
+  # the non-pak path emits, so the user gets actionable guidance.
+  expect_true(any(grepl(.txtDidYouSpell, warns, fixed = TRUE)),
+              info = paste("warns =", paste(warns, collapse = " | ")))
 
   notOnCranOrCI <- getOption("Require.notOnCranOrCI")
   notOnCranOrCIInteractive <- getOption("Require.notOnCranOrCIInteractive")
@@ -67,13 +63,6 @@ test_that("test 11", {
     capted2 <- capture_messages(
       out2 <- Install("PredictiveEcology/fpCompare@development (HEAD)", verbose = 5, returnDetails = TRUE) # will install
     )
-    theGrep1 <- .txtInstallingColon
-    theGrep2 <- "SHA1 has not"
-    if (!isTRUE(getOption("Require.usePak"))) {
-      if (isWindows())
-        testthat::expect_true(isTRUE(sum(grepl(theGrep1, capted1)) == 1))
-      testthat::expect_true(isTRUE(sum(grepl(theGrep2, capted2)) == 1))
-    }
     # two sources, where both are OK; use CRAN by preference
     if (!isMacOS()) {
       ## try(): remove.packages() errors out of find.package() when the package
@@ -92,13 +81,7 @@ test_that("test 11", {
       out2 <- attr(out, "Require")
       # try(unlink(dir(cachePkgDir(), pattern = "SpaDES.core", full.names = TRUE)))
 
-      if (!isTRUE(getOption("Require.usePak"))) {
-        testthat::expect_true(out2[Package == "SpaDES.core"]$installFrom %in% c("CRAN", .txtLocal))
-        # if (isWindows())
-        testthat::expect_true(out2[Package == "SpaDES.core"]$installed)
-      } else {
-        testthat::expect_true(any(out2[Package == "SpaDES.core"]$installResult == "OK", na.rm = TRUE))
-      }
+      testthat::expect_true(any(out2[Package == "SpaDES.core"]$installResult == "OK", na.rm = TRUE))
 
     }
   }

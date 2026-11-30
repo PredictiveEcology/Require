@@ -276,21 +276,6 @@ test_that("test 8", {
         sep = "")
     expect_true(length(allInstalled) == 0)
 
-    if (!getOption("Require.usePak") %in% TRUE) {
-      out1Attr <- attr(out[[1]], "Require")
-      out2Attr <- attr(out[[2]], "Require")
-      # some sort of test about whether anything was installed; pick reproducible as a random pkg
-      testthat::expect_true(
-        sum(grepl("reproducible",
-                  out1Attr$Package[out1Attr$installResult %in% "OK"])) == 1)# &&
-          #is.character(getOption("Require.cloneFrom"))
-      testthat::expect_true(
-        sum(grepl("reproducible",
-                  out2Attr$Package[out2Attr$installResult %in% "OK"])) == 0)
-      # testthat::expect_true(sum(grepl("reproducible", out[[2]])) == 0)
-    }
-    if (!isTRUE(getOption("Require.usePak")))  # pak dep-resolution overhead on 2nd run
-      testthat::expect_true(st[[1]]["elapsed"]/st[[2]]["elapsed"] > 5) # WAY faster -- though st1 is not that slow b/c local binaries
 
   }
 

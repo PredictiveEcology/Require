@@ -21,7 +21,7 @@
 #' Each option can also be given a startup value with an environment variable:
 #' `R_REQUIRE_` followed by the option name in upper case with words separated
 #' by `_`, e.g. `R_REQUIRE_CLONE_FROM=FALSE` for `Require.cloneFrom` or
-#' `R_REQUIRE_USE_PAK=FALSE` for `Require.usePak`. `TRUE` and `FALSE` are read
+#' `R_REQUIRE_OFFLINE_MODE=TRUE` for `Require.offlineMode`. `TRUE` and `FALSE` are read
 #' as logical, a number as a number when the option is numeric, and anything
 #' else as a comma-separated character vector. An option already set when
 #' `Require` loads (e.g., in `.Rprofile`) takes precedence. The exception is
@@ -42,28 +42,11 @@
 #'   e.g. `options(Require.install = "HEAD")` before `setupProject()` to update
 #'   all the project's packages. `Install` ignores `TRUE`/`FALSE` here
 #'   (it always installs) but uses `"force"` and `"HEAD"`.}
-#' \item{`cachePkgDir`}{ Deprecated, and ignored under `Require.usePak = TRUE`
-#'   (the default): redirect pak's package cache with the `R_USER_CACHE_DIR`
-#'   environment variable instead. `R_REQUIRE_PKG_CACHE` is deprecated for the
-#'   same reason. Both are still honoured when `Require.usePak = FALSE`.
-#'   Default: `cacheGetOptionCachePkgDir()`, which must be
-#'   either a path or a logical. To turn off package caching, set this to `FALSE`.
-#'   This can be set using an environment variable e.g.,
-#'   `Sys.setenv(R_REQUIRE_PKG_CACHE = "somePath")`, or
-#'   `Sys.setenv(R_REQUIRE_PKG_CACHE = "TRUE")`; if that is not set, then an
-#'   either a path or logical option (`options(Require.cachePkgDir = "somePath")`
-#'   or `options(Require.cachePkgDir = TRUE)`).
-#'   If `TRUE`, the default folder location `cachePkgDir()` will be used.
-#'   If this is `TRUE` or a path is provided, then binary and source packages will be cached here.
-#'   Subsequent downloads of same package will use local copy.
-#'   Default is to have packages not be cached locally so each install of the same version will
-#'   be from the original source, e.g., CRAN, GitHub.}
-#' \item{`otherPkgs`}{Default: A character vector of packages that are
-#'   generally more successful if installed from Source on Unix-alikes. Since
-#'   there are repositories that offer binary packages builds for Linux (e.g.,
-#'   RStudio Package Manager), the vector of package names indicated here will
-#'   default to a standard CRAN repository, forcing a source install. See also
-#'   `spatialPkgs` option, which does the same for spatial packages.}
+#' \item{`cachePkgDir`}{ Deprecated and ignored: redirect pak's package cache
+#'   with the `R_USER_CACHE_DIR` environment variable instead.
+#'   `R_REQUIRE_PKG_CACHE` is deprecated for the same reason.}
+#' \item{`otherPkgs`}{ Deprecated. Has no effect on installation; it is only
+#'   returned by the deprecated [sourcePkgs()]. See also `spatialPkgs`.}
 #' \item{`noRemotes`}{ Default: `FALSE`. If `TRUE`, GitHub-style specs
 #'   (`account/repo@branch`) passed to `Require`/`Install` are rewritten to their
 #'   bare package name (the version constraint, if any, is preserved). The
@@ -100,28 +83,17 @@
 #'   copy that is mid-install or unreadable. A package already in the
 #'   destination library is never overwritten. A GitHub package is cloned
 #'   only from a copy of the same commit; a CRAN package never from a
-#'   development (GitHub) build. Under `Require.usePak = TRUE` (the default) a
+#'   development (GitHub) build. A
 #'   copy is used when its version meets the user's requirement and those of
 #'   every package pak plans to install; of several copies, the version pak
-#'   resolved is preferred, then the highest. Under `Require.usePak = FALSE` the
-#'   copy must be exactly the version that would be installed, and neither
-#'   GitHub packages nor the always-from-source packages ([sourcePkgs()]) are
-#'   cloned.}
+#'   resolved is preferred, then the highest.}
 #' \item{`downloadTimeout`}{Default: `300L` (seconds). Used as the floor for
-#'   `options("timeout")` during GitHub source-archive downloads in the legacy
-#'   (non-pak) install path. R's stock 60-second timeout is too short for
-#'   slow connections fetching multi-MB zips. Has no effect under
-#'   `Require.usePak = TRUE`, which delegates downloads to pak's own libcurl
-#'   client.}
-#' \item{`spatialPkgs`}{ Default: A character vector of packages that are
-#'   generally more successful if installed from Source on Unix-alikes. Since
-#'   there are repositories that offer binary packages builds for Linux (e.g.,
-#'   Posit Package Manager), the vector of package names indicated here will
-#'   default to a standard CRAN repository, forcing a source install.
-#'   See also `otherPkgs` option, which does the same for non-spatial packages.}
-#' \item{`useCranCache`}{ Default: `FALSE`. A user can optionally use the locally
-#'   cached packages that are available due to a user's use of the `crancache` package.
-#' }
+#'   `options("timeout")` while `Require` itself downloads a file from GitHub
+#'   ([.downloadFileMasterMainAuth()]). R's stock 60-second timeout is too
+#'   short for slow connections. Package installs are downloaded by pak's own
+#'   client and are not affected.}
+#' \item{`spatialPkgs`}{ Deprecated. Has no effect on installation; it is only
+#'   returned by the deprecated [sourcePkgs()]. See also `otherPkgs`.}
 #' \item{`checkInternet`}{ Default: `TRUE`. Whether `Require` may run a short
 #'   internet probe before work that needs the network. Results are cached for
 #'   `Require.internetExistsTimeout` seconds (30). Setting this `FALSE` skips
@@ -133,25 +105,15 @@
 #'   the state a file-by-file copy of a library leaves pak in. `find.package()`
 #'   cannot detect that (every file is present, they just do not run), so the
 #'   reinstall has to be asked for explicitly.}
-#' \item{`installPackagesSys`}{ Default: `2L`. Legacy (non-pak) path only.
-#'   `0` installs in-process with `install.packages()`; a non-zero value runs
-#'   builds and installs through the `sys` package in a subprocess; `2`
-#'   additionally performs the CRAN downloads itself rather than leaving them
-#'   to `install.packages()`. Requires the `sys` package.}
+#' \item{`installPackagesSys`}{ Default: `2L`. A remnant of the removed
+#'   non-pak path. Its one remaining effect: when non-zero, updating `Require`
+#'   itself is reported as needing a restart of R.}
 #' \item{`offlineMode`}{ Default: `FALSE`. When `TRUE`, `Require` attempts no
 #'   network access and installs only from local caches. It is also set
 #'   automatically -- together with `Require.offlineModeSetAutomatically` --
 #'   when an install fails and an internet probe finds no connection.}
 #' \item{`packageVersionFile`}{ Default: `"packageVersions.txt"`. The default
 #'   file path used by `pkgSnapshot()` when writing a snapshot.}
-#' \item{`snapshotInstaller`}{ Default: `"pak"`. Which installer to use for a
-#'   snapshot install. `"install.packages"` selects the pre-pak chain, which is
-#'   retained but no longer developed. See `?pkgSnapshot` for the rest of the
-#'   snapshot-installer options.}
-#' \item{`snapshotInstallerUsePPM`}{ Default: `TRUE`. Prepend a Posit Package
-#'   Manager binary repository when installing a snapshot through the
-#'   `install.packages` chain. PPM serves macOS binaries by content-negotiating
-#'   the `R/<version>` User-Agent.}
 #' \item{`standAlone`}{ Default: `TRUE`. The default `standAlone` argument for
 #'   `Require`, `Install` and `setLibPaths()`. `TRUE` means the given library
 #'   path is used on its own, without the user and site libraries appended;
@@ -160,10 +122,9 @@
 #' \item{`updateRprofile`}{ Default: `FALSE`. Whether `setLibPaths()` also
 #'   writes the library path into the project `.Rprofile`, so it persists
 #'   across sessions.}
-#' \item{`usePak`}{ Default: `TRUE`. Use pak to resolve and install packages.
-#'   `FALSE` selects the pre-pak path. Several options apply only to that path
-#'   and do nothing under the default: `cachePkgDir`, `downloadTimeout` and
-#'   `installPackagesSys`.}
+#' \item{`usePak`}{ Deprecated. The non-pak install path has been removed and
+#'   pak is always used. Setting this to `FALSE` gives a warning once per
+#'   session and is otherwise ignored.}
 #' \item{`verbose`}{ Default: `1`. See ?Require. }
 #' }
 #'
@@ -197,10 +158,7 @@ RequireOptions <- function() {
       "terra",
       "units"
     ), # c("raster", "s2", "sf", "sp", "units")
-    Require.snapshotInstaller = "pak",
-    Require.snapshotInstallerUsePPM = TRUE,
     Require.standAlone = TRUE,
-    Require.useCranCache = FALSE,
     Require.usePak = TRUE,
     Require.forcePakReinstall = FALSE,
     Require.updateRprofile = FALSE,
