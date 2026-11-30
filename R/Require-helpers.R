@@ -939,10 +939,9 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   }))
   if (is(badDirname, "try-error")) stop("Error 654; something went wrong with downloading & building the package")
   badDirname <- unlist(badDirname)
-  if (!missing(subFolder))
-    if (isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
-      subFolder <- FALSE
-    }
+  if (missing(subFolder) || isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
+    subFolder <- FALSE
+  }
 
   newName <- unlist(Map(
     bad = badDirname, subFolder = subFolder, pkgName = pkgName,

@@ -256,3 +256,89 @@ test_that("dlGitHubFile refreshes exactly the cached files that are (HEAD) or to
   withr::local_options(Require.offlineMode = TRUE)
   expect_identical(asked(c("acct/pkgA@dev (>= 9.0.0)", "acct/pkgB@master (HEAD)")), character())
 })
+
+## The bytes of a zip as GitHub serves a repository: one top folder, here `top`, holding a
+## package (in `subFolder`, if given) and a README.
+fakeRepoZip <- function(top, pkg, subFolder = NULL) {
+  d <- withr::local_tempdir()
+  pkgDir <- if (is.null(subFolder)) file.path(d, top) else file.path(d, top, subFolder)
+  dir.create(file.path(pkgDir, "R"), recursive = TRUE)
+  cat(fakeDESCRIPTION(pkg, "0.0.1"), file = file.path(pkgDir, "DESCRIPTION"))
+  writeLines("f <- function() 1", file.path(pkgDir, "R", "f.R"))
+  writeLines("readme", file.path(d, top, "README.md"))
+  z <- file.path(d, "repo.zip")
+  withr::with_dir(d, utils::zip(z, top, flags = "-rq"))
+  readBin(z, "raw", file.size(z))
+}
+
+test_that("downloadRepo unzips a repository into a folder named after it", {
+  skip_if(!nzchar(Sys.which("zip")), "no zip program")
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/repoA/archive/main.zip" = fakeRepoZip("repoA-abc123", "repoA"))),
+    .package = "Require")
+  dest <- file.path(withr::local_tempdir(), "new", "dir")
+
+  ## regression: `subFolder` could not be left out ("argument "subFolder" is missing")
+  out <- Require:::downloadRepo("acct/repoA@master", destDir = dest)
+  expect_identical(normPath(out), normPath(file.path(dest, "repoA")))
+  ## the folder in the zip has the commit in its name; the zip itself is removed
+  expect_identical(sort(dir(dest, recursive = TRUE)),
+                   c("repoA/DESCRIPTION", "repoA/R/f.R", "repoA/README.md"))
+  ## master was asked for, did not exist, so main was used
+  expect_match(seen$urls, "github.com/acct/repoA/archive/", fixed = TRUE)
+  expect_identical(basename(seen$urls), c("master.zip", "main.zip"))
+
+  ## it is there already
+  expect_error(Require:::downloadRepo("acct/repoA@master", destDir = dest), "directory already exists")
+  writeLines("stale", file.path(dest, "repoA", "stale.txt"))
+  out <- Require:::downloadRepo("acct/repoA@master", destDir = dest, overwrite = TRUE)
+  expect_false(file.exists(file.path(dest, "repoA", "stale.txt")))
+  expect_true(file.exists(file.path(dest, "repoA", "DESCRIPTION")))
+
+  ## a name on the repository is the folder name to use; main is tried first when asked for
+  dest2 <- withr::local_tempdir()
+  seen$urls <- character()
+  expect_message(out <- Require:::downloadRepo(c(MyPkg = "acct/repoA@main"), subFolder = NA,
+                                               destDir = dest2, verbose = 2),
+                 "downloaded and placed in")
+  expect_identical(basename(seen$urls), "main.zip")
+  expect_identical(normPath(out), normPath(file.path(dest2, "MyPkg")))
+  expect_identical(sort(dir(dest2, recursive = TRUE)),
+                   c("MyPkg/DESCRIPTION", "MyPkg/R/f.R", "MyPkg/README.md"))
+})
+
+test_that("downloadRepo keeps only the package when it is in a subfolder of the repository", {
+  skip_if(!nzchar(Sys.which("zip")), "no zip program")
+  localNoGitHubAccess()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(list(
+      "acct/repoS/archive/dev.zip" = fakeRepoZip("repoS-abc", "subPkg", subFolder = "pkgs/subPkg"))),
+    .package = "Require")
+
+  dest <- withr::local_tempdir()
+  out <- Require:::downloadRepo(c(subPkg = "acct/repoS/pkgs/subPkg@dev"), subFolder = "pkgs/subPkg",
+                                destDir = dest)
+  expect_identical(normPath(out), normPath(file.path(dest, "subPkg")))
+  expect_identical(sort(dir(file.path(dest, "subPkg"), recursive = TRUE)), c("DESCRIPTION", "R/f.R"))
+
+  ## without a subfolder the whole repository is kept
+  dest2 <- withr::local_tempdir()
+  Require:::downloadRepo("acct/repoS@dev", subFolder = NA, destDir = dest2)
+  expect_identical(sort(dir(dest2, recursive = TRUE)),
+                   c("repoS/README.md", "repoS/pkgs/subPkg/DESCRIPTION", "repoS/pkgs/subPkg/R/f.R"))
+})
+
+test_that("downloadRepo warns, and makes no folder, when the repository cannot be downloaded", {
+  ## SpaDES.project relies on these two warnings
+  localNoGitHubAccess()
+  local_mocked_bindings(download.file = fakeDownloadFile(list()), .package = "Require")
+  dest <- withr::local_tempdir()
+  for (repo in c("acct/gone@dev", "acct/gone@main")) {
+    warns <- capture_warnings(out <- Require:::downloadRepo(repo, subFolder = NA, destDir = dest))
+    expect_match(warns, "extracting from zip file|No such file or directory")
+    expect_false(dir.exists(file.path(dest, "gone")))
+  }
+})
