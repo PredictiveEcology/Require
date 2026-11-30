@@ -1333,7 +1333,8 @@ lessThanToAt <- function(pkgs, verbose = getOption("Require.verbose")) {
     #val <- character(length(pkgs))
     # if (any(trulyLT)) {
     pkgDT <- toPkgDTFull(pkgs[hasLT])#[whTrulyLT])
-    vers <- Map(pkg = pkgDT$packageFullName, function(pkg) {
+    vers <- Map(pkg = pkgDT$packageFullName, versionSpec = pkgDT$versionSpec,
+                inequality = pkgDT$inequality, function(pkg, versionSpec, inequality) {
 
       isGH <- isGH(pkg)
       if (any(isGH)) {
@@ -1351,7 +1352,7 @@ lessThanToAt <- function(pkgs, verbose = getOption("Require.verbose")) {
       pkgNoVersion <- trimVersionNumber(pkg)
       his <- pkgHistoryVersions(pkgNoVersion, verbose = verbose)
       if (is.null(his)) return(character())
-      whOK <- compareVersion2(his$Version, pkgDT$versionSpec, pkgDT$inequality)
+      whOK <- compareVersion2(his$Version, versionSpec, inequality)
       if (all(whOK %in% FALSE)) {
         warning(msgPleaseChangeRqdVersion(pkgNoVersion, ineq = ">=", newVersion = tail(his$Version, 1)))
       }
