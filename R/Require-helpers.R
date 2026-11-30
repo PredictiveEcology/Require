@@ -223,7 +223,8 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
       hasNonHead <- anyHEAD %in% FALSE
       if (isTRUE(any(anyHEAD %in% TRUE))) {
         # check if it is in this call to Require or pkgDep, based on time: delete if not
-        stRequire <- get0("stRequire", envir = whereInStack("stRequire"))
+        stRequireEnv <- whereInStack("stRequire") # NULL if not called from Require
+        stRequire <- if (is.null(stRequireEnv)) NULL else get0("stRequire", envir = stRequireEnv)
         if (!is.null(stRequire)) {
           dtime <- difftime(stRequire, file.info(destFile2)[, "mtime"], units = "secs")
           whThisCall <- dtime < 0
@@ -233,7 +234,7 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
         versionLocalOK[anyHEAD] <- FALSE
       }
       if (isTRUE(any(hasNonHead)))
-        versionLocalOK <- compareVersion2(versionLocal[hasNonHead],
+        versionLocalOK[hasNonHead] <- compareVersion2(versionLocal[hasNonHead],
                                           pkgDT$versionSpec[pkgDT$repoLocation == .txtGitHub][feDF][hasNonHead],
                                           inequality = pkgDT$inequality[feDF][hasNonHead])
       versionLocalNotOK <- versionLocalOK %in% FALSE
@@ -946,10 +947,9 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   }))
   if (is(badDirname, "try-error")) stop("Error 654; something went wrong with downloading & building the package")
   badDirname <- unlist(badDirname)
-  if (!missing(subFolder))
-    if (isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
-      subFolder <- FALSE
-    }
+  if (missing(subFolder) || isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
+    subFolder <- FALSE
+  }
 
   newName <- unlist(Map(
     bad = badDirname, subFolder = subFolder, pkgName = pkgName,
@@ -1407,6 +1407,8 @@ masterMainHEAD <- function(url, need) {
             }
             return(invisible())
           })
+        if (is.null(token)) # Map names its result by URL, which holds the GITHUB_PAT
+          names(outNotMasterMain) <- stripGHP(ghp, names(outNotMasterMain))
       }
       if (!is.null(urls[["TRUE"]])) { # should be sequential because they are master OR main
         for (wh in seq(urls[["TRUE"]])) {
@@ -1572,11 +1574,12 @@ rmEmptyFiles <- function(files, minSize = 100) {
   if (any(notNAs)) {
     alreadyExists[notNAs] <- file.exists(files[notNAs])
     if (any(alreadyExists[notNAs])) {
-      fs <- file.size(files[notNAs][alreadyExists])
+      exists <- which(alreadyExists)
+      fs <- file.size(files[exists])
       tooSmall <- fs < minSize
       if (any(tooSmall %in% TRUE)) {
-        unlink(files[alreadyExists[notNAs][which(tooSmall)]])
-        alreadyExists[notNAs][alreadyExists] <- tooSmall %in% FALSE
+        unlink(files[exists[tooSmall %in% TRUE]])
+        alreadyExists[exists] <- tooSmall %in% FALSE
       }
     }
   }

@@ -1630,7 +1630,7 @@ trimRedundancies <- function(pkgInstall, repos = NULL, purge = NULL, libPaths = 
       pkgInstall[, keepBasedOnRedundantInequalities :=
                    unlist(lapply(.I, function(ind) {
                      ifelse(is.na(inequality), ind,
-                            ifelse(inequality == ">=", .I[1], ifelse(inequality == "<=", tail(.I, 1), .I))
+                            ifelse(inequality == ">=", .I[1], ifelse(inequality %in% c("<=", "<"), tail(.I, 1), .I))
                      )
                    })),
                  by = pkgAndInequality

@@ -160,10 +160,9 @@ setMethod(
           }
         }
       }
-      if (SysInfo[["sysname"]] == "Darwin") {
-        path <-
-          normPath(path)
-      } # ensure path re-normalized after creation
+      # re-normalize after creation: a path that did not exist could not be fully
+      # resolved (e.g. /private on macOS, 8.3 short names such as RUNNER~1 on Windows)
+      path <- normPath(path)
 
       return(path)
     }

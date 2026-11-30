@@ -228,7 +228,7 @@ cleanPkgs <- function(packageFullName, colsToClean = c("packageFullName", "paren
       })
       return(deps)
     } else {
-      return(cleanPkgs(packageFullName))
+      return(lapply(packageFullName, cleanPkgs))
     }
   }
   pkgsCleaned <- gsub(.grepTooManySpaces, " ", packageFullName)
