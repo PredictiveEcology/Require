@@ -246,7 +246,8 @@ test_that("a package that is not in the library but is good enough in another on
   doNothing <- function(refs, n, lib) invisible()
 
   res <- runInstall(refs, doNothing, lib = lib, standAlone = FALSE, verbose = 0)
-  expect_identical(res$out$installResult, c("OK", "OK", notInstalled, notInstalled))
+  ## found in another library, so pak installed nothing: "kept", which still starts with "OK" (#240)
+  expect_identical(res$out$installResult, c(rep(Require:::.txtOKKept, 2), notInstalled, notInstalled))
   expect_identical(res$out$installed, c(TRUE, TRUE, FALSE, FALSE))
   expect_identical(res$out$Version, c("2.0.0", "0.0.1", NA, NA))
   expect_identical(normPath(res$out$LibPath[1:2]), rep(normPath(other), 2))
