@@ -18,6 +18,7 @@
 
 ## Bug fixes
 
+* `Require()`, `Install()` and `UpdateOrInstall()` no longer print "Installed N packages" when pak kept every package as it was. A package counts as kept when pak did not rewrite its `DESCRIPTION` (mtime, size and Built unchanged); a same-version reinstall (for example `install = "HEAD"`) still counts as installed, and still gives the "Please restart R" warning for a loaded package. A kept package is marked `OK; kept (unchanged)` instead of `OK` in the `installResult` column of `returnDetails = TRUE` output; it still loads. The commit of an installed package (RemoteSha, else GithubSHA1) is now read in one place, `installedSHA()`.
 * `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
 * When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
 * `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
