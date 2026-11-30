@@ -342,3 +342,56 @@ test_that("downloadRepo warns, and makes no folder, when the repository cannot b
     expect_false(dir.exists(file.path(dest, "gone")))
   }
 })
+
+test_that(".downloadFileMasterMainAuth with a GITHUB_PAT puts it in the url but not in what it returns", {
+  localNoGitHubAccess()
+  withr::local_envvar(GITHUB_PAT = "ghp_SECRET")
+  ## the two "you are using GITHUB_PAT" messages are once per session: put that state back after
+  pe <- Require:::pkgEnv()
+  hadGHPmessage <- get0(Require:::.txtPkgHasGHP, envir = pe)
+  if (!is.null(hadGHPmessage)) rm(list = Require:::.txtPkgHasGHP, envir = pe)
+  oldGitHubMessage <- Require:::GitHubMessage
+  utils::assignInNamespace("GitHubMessage", 0, ns = "Require")
+  withr::defer({
+    suppressWarnings(rm(list = Require:::.txtPkgHasGHP, envir = pe))
+    if (!is.null(hadGHPmessage)) assign(Require:::.txtPkgHasGHP, hadGHPmessage, envir = pe)
+    utils::assignInNamespace("GitHubMessage", oldGitHubMessage, ns = "Require")
+  })
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list("/dev/DESCRIPTION" = "dev file", "/main/" = "main file")),
+    .package = "Require")
+  d <- withr::local_tempdir()
+
+  mess <- capture_messages(
+    out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION",
+                                                 file.path(d, "sub", "f1"), verbose = 2))
+  expect_match(mess, "Using GITHUB_PAT to access files on GitHub", all = FALSE)
+  expect_match(mess, "newer way to store git credentials", all = FALSE)
+  expect_identical(readLines(file.path(d, "sub", "f1"), warn = FALSE), "dev file")
+  expect_identical(seen$urls, "https://ghp_SECRET:@raw.githubusercontent.com/acct/repo/dev/DESCRIPTION")
+  ## regression: the result was named by the url with the token in it
+  expect_identical(names(out), "https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION")
+
+  ## both messages are once per session
+  seen$urls <- character()
+  expect_no_message(
+    out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION",
+                                                 file.path(d, "f2"), need = "master", verbose = 2))
+  ## master does not exist, so main is tried
+  expect_length(seen$urls, 2)
+  expect_match(seen$urls[1], "ghp_SECRET:@raw.githubusercontent.com/acct/repo/master/DESCRIPTION", fixed = TRUE)
+  expect_match(seen$urls[2], "ghp_SECRET:@raw.githubusercontent.com/acct/repo/+main/DESCRIPTION")
+  expect_identical(readLines(file.path(d, "f2"), warn = FALSE), "main file")
+  expect_no_match(names(out), "ghp_SECRET")
+
+  ## a file that is not there: tried with the token, then without; the token is not in the message
+  seen$urls <- character()
+  mess <- capture_messages(
+    out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
+                                                 file.path(d, "f3"), verbose = 2))
+  expect_identical(seen$urls, c("https://ghp_SECRET:@raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
+                                "https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION"))
+  expect_false(file.exists(file.path(d, "f3")))
+  expect_no_match(c(mess, names(out)), "ghp_SECRET")
+})

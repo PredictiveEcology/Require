@@ -1399,6 +1399,8 @@ masterMainHEAD <- function(url, need) {
             }
             return(invisible())
           })
+        if (is.null(token)) # Map names its result by URL, which holds the GITHUB_PAT
+          names(outNotMasterMain) <- stripGHP(ghp, names(outNotMasterMain))
       }
       if (!is.null(urls[["TRUE"]])) { # should be sequential because they are master OR main
         for (wh in seq(urls[["TRUE"]])) {
