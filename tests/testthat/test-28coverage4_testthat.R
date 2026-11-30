@@ -338,7 +338,7 @@ test_that("downloadRepo warns, and makes no folder, when the repository cannot b
   dest <- withr::local_tempdir()
   for (repo in c("acct/gone@dev", "acct/gone@main")) {
     warns <- capture_warnings(out <- Require:::downloadRepo(repo, subFolder = NA, destDir = dest))
-    expect_match(warns, "extracting from zip file|No such file or directory")
+    expect_match(warns, "extracting from zip file|No such file or directory|cannot find the file")
     expect_false(dir.exists(file.path(dest, "gone")))
   }
 })
