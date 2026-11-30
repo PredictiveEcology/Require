@@ -505,7 +505,7 @@ setdiffNamed <- function(l1, l2, missingFill) {
     dif[[1]] <-
       mapply(x = changed1, function(x) {
         missingFill
-      }, USE.NAMES = TRUE)
+      }, USE.NAMES = TRUE, SIMPLIFY = !is.list(l1))
   }
   dif[[2]] <- l1[changed2]
   dif[[3]] <- l1[names(changed3)]

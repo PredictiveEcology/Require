@@ -315,11 +315,13 @@ test_that("setdiffNamed reports changed, removed and (optionally) new named elem
 })
 
 test_that("setdiffNamed accepts a non-NULL missingFill for lists", {
-  skip(paste("bug: R/helpers.R:506 mapply() simplifies a scalar missingFill (e.g. the documented \"\")",
-             "to a named vector, and modifyList2 then stops with 'All elements must be named",
-             "lists or named vectors' when l1 is a list"))
   out <- setdiffNamed(list(a = 1, b = 2), list(a = 1, d = 4), missingFill = "")
   expect_identical(out, list(d = "", b = 2))
+  out <- setdiffNamed(list(a = 1, b = 2, c = 3), list(a = 1, b = 5, d = 4, e = 6), missingFill = "missing")
+  expect_identical(out, list(d = "missing", e = "missing", c = 3, b = 2))
+  ## named vectors still come back as a named vector
+  expect_identical(setdiffNamed(c(a = "1", b = "2"), c(a = "1", z = "9"), missingFill = ""),
+                   c(z = "", b = "2"))
 })
 
 test_that("paddedFloatToChar pads both sides of the decimal point", {
