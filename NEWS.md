@@ -19,6 +19,7 @@
 ## Bug fixes
 
 * A truncated file in the GitHub download cache (under 100 bytes) no longer causes every cached `DESCRIPTION` file checked with it to be deleted; only the truncated file is removed and downloaded again (`rmEmptyFiles()`).
+* `checkPath(create = TRUE)` now returns a newly made folder in full form on Windows too (it gave the 8.3 short form, e.g. `RUNNER~1`, which did not match `normPath()` of the same folder); before, only macOS re-normalized after creating.
 * Of two strict maximum versions for one package, e.g. `pkg (<1.0)` and `pkg (<2.0)`, `trimRedundancies()` now keeps the lower one (`<1.0`); it kept the higher one, so a version the other request excluded could be installed.
 * With two or more packages given a maximum version (`<` or `<=`) in one call, each is now pinned against its own maximum. The maximum of one package was applied to the others, so `c("a (<2.0.0)", "b (<3.0.0)")` could install `a` at 2.5.0.
 * `Require(upgrade = TRUE)` with several GitHub packages, some `(HEAD)` and some with a version requirement, now downloads a fresh `DESCRIPTION` for each `(HEAD)` package and for each package whose cached one is too old, and only for those. The cached file of a `(HEAD)` package was kept, so its new version was not seen.
