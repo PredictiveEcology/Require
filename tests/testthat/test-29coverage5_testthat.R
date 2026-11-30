@@ -321,6 +321,72 @@ test_that("a failure to read pak's error is reported with pak's own reason", {
   expect_identical(res$out$installResult, rep(notInstalled, 2))
 })
 
+test_that("a package that pak's error handling drops is left out of the next attempt", {
+  skip_if_not_installed("pak")
+  res <- runInstall(c("a", "dropMe"), verbose = 2,
+                    pakErrorHandling = function(err, pkg, packages, ...) packages[!grepl("dropMe", packages)],
+                    function(refs, n, lib) {
+                      if (any(grepl("dropMe", refs))) stop("! error in pak subprocess\nERROR: something about dropMe")
+                      installAll(refs, n, lib)
+                    })
+  expect_identical(res$calls[1:2], list(c("any::a", "any::dropMe"), "any::a"))
+  expect_match(res$mess, paste0("pakRetryLoop: ", notInstalled, ": dropMe; ERROR: something about dropMe"),
+               all = FALSE)
+  expect_identical(res$out$installResult, c("OK", notInstalled))
+})
+
+test_that("a build that failed for want of a build-time package clears the saved dependency resolution", {
+  skip_if_not_installed("pak")
+  withr::local_envvar(R_REQUIRE_CACHE = withr::local_tempdir())
+  pe <- Require:::pakEnv()
+  assign(".lastPakDepsKey", "abc123", envir = pe)
+  assign("pakDeps_abc123", "a saved resolution", envir = pe)
+  withr::defer(suppressWarnings(rm(list = c(".lastPakDepsKey", "pakDeps_abc123"), envir = pe)))
+
+  res <- runInstall("bad", function(refs, n, lib) {
+    stop(pakBuildError("bad", "ERROR: dependencies 'notYetThere' are not available for package 'bad'"))
+  })
+  expect_match(res$mess, "missing-build-deps; invalidated the dep-resolution cache", all = FALSE)
+  expect_false(exists("pakDeps_abc123", envir = pe, inherits = FALSE))
+  expect_false(exists(".lastPakDepsKey", envir = pe, inherits = FALSE))
+  expect_identical(get(".lastInstallFailures", envir = pe)$reason_type, "missing-build-deps")
+})
+
+test_that("a version that pak resolved but did not install is reported as such", {
+  skip_if_not_installed("pak")
+  pe <- Require:::pakEnv()
+  saved <- get0("pakResolvedVersionMap", envir = pe, inherits = FALSE)
+  assign("pakResolvedVersionMap", c(binaryLag = "3.0.0", asResolved = "2.0.0"), envir = pe)
+  withr::defer(if (is.null(saved)) suppressWarnings(rm(list = "pakResolvedVersionMap", envir = pe))
+               else assign("pakResolvedVersionMap", saved, envir = pe))
+
+  res <- runInstall(c("binaryLag (>= 3.0.0)", "asResolved (>= 3.0.0)"), verbose = 0,
+                    function(refs, n, lib) writeInstalled(lib, c(binaryLag = "2.0.0", asResolved = "2.0.0")))
+  ## the requirement became a pin to the version pak resolved
+  expect_identical(res$calls[[1]], c("binaryLag@3.0.0", "asResolved@2.0.0"))
+  expect_match(res$warns, paste0(notInstalled, ": binaryLag >= 3.0.0; pak resolved 3.0.0 but only 2.0.0 ",
+                                 "is available as a binary"), fixed = TRUE, all = FALSE)
+  ## pak installed what it resolved; that is just not enough
+  expect_match(res$warns, "Please change required version e.g., asResolved \\(>=2.0.0\\)", all = FALSE)
+  expect_identical(res$out$installResult, rep(notInstalled, 2))
+  expect_identical(res$out$Version, c("2.0.0", "2.0.0"))
+})
+
+test_that("a GitHub repository whose package has another name is found under the package's name", {
+  skip_if_not_installed("pak")
+  pe <- Require:::pakEnv()
+  assign("pakRefPkgMap", c("acct/reponame_r" = "RealName"), envir = pe)
+  withr::defer(suppressWarnings(rm(list = "pakRefPkgMap", envir = pe)))
+
+  res <- runInstall("acct/repoName_R@main", verbose = 0,
+                    function(refs, n, lib) writeInstalled(lib, c(RealName = "1.2.3")))
+  expect_identical(res$calls, list("acct/repoName_R@main"))
+  expect_identical(res$out$installResult, "OK")
+  expect_identical(res$out$Version, "1.2.3")
+  ## the map is this install's only
+  expect_false(exists("pakRefPkgMap", envir = pe, inherits = FALSE))
+})
+
 test_that("Require.pakInstallStrategy = 'original' makes one pass; an unknown value warns", {
   skip_if_not_installed("pak")
   withr::local_options(Require.pakInstallStrategy = "original")
