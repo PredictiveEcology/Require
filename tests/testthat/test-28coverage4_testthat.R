@@ -122,3 +122,105 @@ test_that("cleanPkgs tidies the spacing of version specifications, also inside l
   expect_identical(out$x$packageFullName, "a (>= 1.0)")
   expect_identical(out$x$parentPackage, "p (== 1)")
 })
+
+# ---------------------------------------------------------------------------
+# GitHub downloads, with the network mocked
+# ---------------------------------------------------------------------------
+## A DESCRIPTION of more than 100 bytes: smaller cached files are treated as failed downloads.
+fakeDESCRIPTION <- function(pkg, version) {
+  paste0(c(paste0("Package: ", pkg), paste0("Version: ", version), "Title: A Fake Package For Tests",
+           "Description: Long enough to be more than one hundred bytes on disk, so it is kept.",
+           "License: GPL-3"), collapse = "\n")
+}
+
+## Stands in for utils::download.file(). `content` is a list of text (or raw) to write, named by
+## a regular expression for the url; any other url fails as a 404 does. `seen$urls` records
+## every url asked for.
+fakeDownloadFile <- function(content, seen = new.env()) {
+  seen$urls <- character()
+  function(url, destfile, ...) {
+    seen$urls <- c(seen$urls, url)
+    hit <- names(content)[vapply(names(content), grepl, logical(1), x = url)]
+    if (!length(hit)) stop("cannot open URL '", url, "'")
+    if (is.raw(content[[hit[1]]])) {
+      writeBin(content[[hit[1]]], destfile)
+    } else {
+      cat(content[[hit[1]]], file = destfile)
+    }
+    0L
+  }
+}
+
+## No token, no GITHUB_PAT, an empty Require cache, and nothing that looks at the internet.
+localNoGitHubAccess <- function(envir = parent.frame()) {
+  withr::local_envvar(R_REQUIRE_CACHE = withr::local_tempdir(.local_envir = envir),
+                      GITHUB_PAT = NA, GITHUB_TOKEN = NA, .local_envir = envir)
+  withr::local_options(Require.verbose = -2, Require.offlineMode = FALSE, .local_envir = envir)
+  local_mocked_bindings(getGitCredsToken = function() NULL, internetExists = function(...) TRUE,
+                        urlExists = function(...) TRUE, .package = "Require", .env = envir)
+}
+
+test_that("dlGitHubFile downloads each DESCRIPTION once and then uses the cached file", {
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"),
+      "acct/pkgB/master/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
+    .package = "Require")
+
+  out <- Require:::dlGitHubFile(c("acct/pkgA@dev", "acct/pkgB@master"))
+  expect_identical(out$Package, c("pkgA", "pkgB"))
+  expect_identical(basename(out$DESCFile), c("acct_pkgA_dev_DESCRIPTION", "acct_pkgB_HEAD_DESCRIPTION"))
+  expect_identical(normPath(dirname(out$DESCFile)), rep(unname(normPath(Require:::RequireGitHubCacheDir())), 2))
+  expect_identical(Require:::DESCRIPTIONFileVersionV(out$DESCFile), c("1.2.3", "0.5.0"))
+  expect_length(seen$urls, 2)
+  expect_match(seen$urls[1], "raw.githubusercontent.com/acct/pkgA/dev/DESCRIPTION", fixed = TRUE)
+
+  ## second call: nothing is downloaded
+  seen$urls <- character()
+  out2 <- Require:::dlGitHubFile(c("acct/pkgA@dev", "acct/pkgB@master"))
+  expect_identical(out2$DESCFile, out$DESCFile)
+  expect_identical(seen$urls, character())
+
+  ## nothing asked for, nothing done
+  expect_identical(Require:::dlGitHubFile(character()), character())
+})
+
+test_that("dlGitHubFile downloads a cached (HEAD) package again when not called from Require", {
+  ## regression: this stopped with "use of NULL environment is defunct"
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"))),
+    .package = "Require")
+  dt <- function() Require:::checkHEAD(toPkgDTFull("acct/pkgA@dev (HEAD)"))
+
+  out <- Require:::dlGitHubFile(dt())
+  expect_length(seen$urls, 1)
+  out <- Require:::dlGitHubFile(dt())
+  expect_length(seen$urls, 2)
+  expect_true(file.exists(out$DESCFile))
+})
+
+test_that("dlGitHubFile, inside Require, downloads a (HEAD) package once per call to Require", {
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"))),
+    .package = "Require")
+  dt <- function() Require:::checkHEAD(toPkgDTFull("acct/pkgA@dev (HEAD)"))
+  Require:::dlGitHubFile(dt())
+  expect_length(seen$urls, 1)
+
+  ## `stRequire` is the start time of the Require() call that dlGitHubFile is running in
+  inRequire <- function(stRequire) Require:::dlGitHubFile(dt())
+  ## cached before this Require() started: download again
+  inRequire(Sys.time() + 100)
+  expect_length(seen$urls, 2)
+  ## cached during this Require(): keep
+  inRequire(Sys.time() - 100)
+  expect_length(seen$urls, 2)
+})

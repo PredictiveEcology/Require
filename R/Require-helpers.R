@@ -215,7 +215,8 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
       hasNonHead <- anyHEAD %in% FALSE
       if (isTRUE(any(anyHEAD %in% TRUE))) {
         # check if it is in this call to Require or pkgDep, based on time: delete if not
-        stRequire <- get0("stRequire", envir = whereInStack("stRequire"))
+        stRequireEnv <- whereInStack("stRequire") # NULL if not called from Require
+        stRequire <- if (is.null(stRequireEnv)) NULL else get0("stRequire", envir = stRequireEnv)
         if (!is.null(stRequire)) {
           dtime <- difftime(stRequire, file.info(destFile2)[, "mtime"], units = "secs")
           whThisCall <- dtime < 0
