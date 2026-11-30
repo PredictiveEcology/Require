@@ -1,5 +1,9 @@
 # Require (development version)
 
+## Dependency changes
+
+* Require now needs R >= 4.3 (was 4.1), the oldest R version its checks run on (#220).
+
 ## Removed
 
 * The non-pak install path is gone; pak now resolves and installs everything. `options(Require.usePak = FALSE)` (or `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per session.
