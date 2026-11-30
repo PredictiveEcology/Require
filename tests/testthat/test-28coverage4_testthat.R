@@ -224,3 +224,35 @@ test_that("dlGitHubFile, inside Require, downloads a (HEAD) package once per cal
   inRequire(Sys.time() - 100)
   expect_length(seen$urls, 2)
 })
+
+test_that("dlGitHubFile refreshes exactly the cached files that are (HEAD) or too old", {
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"),
+      "acct/pkgB/master/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
+    .package = "Require")
+  asked <- function(pkgs) {
+    seen$urls <- character()
+    Require:::dlGitHubFile(Require:::checkHEAD(toPkgDTFull(pkgs)))
+    basename(dirname(dirname(seen$urls))) # the repository
+  }
+  expect_identical(asked(c("acct/pkgA@dev", "acct/pkgB@master")), c("pkgA", "pkgB"))
+
+  ## both cached files meet their requirement
+  expect_identical(asked(c("acct/pkgA@dev (>= 1.0.0)", "acct/pkgB@master (>= 0.1.0)")), character())
+  ## one does not
+  expect_identical(asked(c("acct/pkgA@dev (>= 5.0.0)", "acct/pkgB@master (>= 0.1.0)")), "pkgA")
+  expect_identical(asked(c("acct/pkgB@master (>= 7.0)", "acct/pkgA@dev")), "pkgB")
+  ## (HEAD) next to a requirement that is met: only the (HEAD) one
+  expect_identical(asked(c("acct/pkgA@dev (HEAD)", "acct/pkgB@master (>= 0.1.0)")), "pkgA")
+  expect_identical(asked(c("acct/pkgA@dev (>= 1.0.0)", "acct/pkgB@master (HEAD)")), "pkgB")
+  ## (HEAD) next to a requirement that is not met: both
+  expect_identical(asked(c("acct/pkgA@dev (>= 9.0.0)", "acct/pkgB@master (HEAD)")), c("pkgA", "pkgB"))
+  expect_identical(asked(c("acct/pkgA@dev (HEAD)", "acct/pkgB@master (HEAD)")), c("pkgA", "pkgB"))
+
+  ## offline: cached files are used as they are
+  withr::local_options(Require.offlineMode = TRUE)
+  expect_identical(asked(c("acct/pkgA@dev (>= 9.0.0)", "acct/pkgB@master (HEAD)")), character())
+})

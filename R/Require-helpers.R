@@ -226,7 +226,7 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
         versionLocalOK[anyHEAD] <- FALSE
       }
       if (isTRUE(any(hasNonHead)))
-        versionLocalOK <- compareVersion2(versionLocal[hasNonHead],
+        versionLocalOK[hasNonHead] <- compareVersion2(versionLocal[hasNonHead],
                                           pkgDT$versionSpec[pkgDT$repoLocation == .txtGitHub][feDF][hasNonHead],
                                           inequality = pkgDT$inequality[feDF][hasNonHead])
       versionLocalNotOK <- versionLocalOK %in% FALSE
