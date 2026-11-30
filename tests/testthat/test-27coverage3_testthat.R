@@ -627,14 +627,15 @@ test_that("getVersionOnReposLocal takes the version of a GitHub package from a l
 })
 
 test_that("getVersionOnReposLocal copes with a GitHub package that has no local file", {
-  skip(paste("bug: R/Require2.R:1836 assigns extractVersionNumber() of every row's localFile to only",
-             "the rows that have one, so it stops with 'Supplied 2 items to be assigned to 1 items'",
-             "when some GitHub packages have a local file and others do not"))
   withr::local_envvar(R_REQUIRE_CACHE = withr::local_tempdir())
   withr::local_options(Require.useMemoise = FALSE)
   file.create(file.path(Require:::.requirePkgInfoDir(create = TRUE), "pkgB-dev_2.5.0.tar.gz"))
-  dt <- toPkgDTFull(c("acct/pkgB@dev", "acct/pkgC@dev"))[, VersionOnRepos := NA_character_]
-  expect_identical(Require:::getVersionOnReposLocal(dt)$VersionOnRepos, c("2.5.0", NA))
+  dt <- toPkgDTFull(c("acct/pkgC@dev", "acct/pkgB@dev", "a"))
+  dt[, VersionOnRepos := c(NA, NA, "1.0.0")]
+  out <- Require:::getVersionOnReposLocal(dt)
+  expect_identical(out$Package, c("pkgC", "pkgB", "a"))
+  expect_identical(out$VersionOnRepos, c(NA, "2.5.0", "1.0.0"))
+  expect_identical(out$haveLocal, c(NA, Require:::.txtLocal, NA))
 })
 
 test_that("offerGitHubSuggestions lists the account's repositories with a similar name", {

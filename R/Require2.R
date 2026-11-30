@@ -1836,7 +1836,7 @@ getVersionOnReposLocal <- function(pkgDT) {
           ]
           hasLocalNow <- (nchar(pkgNoVoR$localFile) > 0) %in% TRUE
           if (any(hasLocalNow %in% TRUE)) {
-            pkgNoVoR[hasLocalNow, VersionOnRepos := extractVersionNumber(filenames = pkgNoVoR$localFile)]
+            pkgNoVoR[hasLocalNow, VersionOnRepos := extractVersionNumber(filenames = localFile)]
             pkgNoVoR[hasLocalNow, haveLocal := .txtLocal]
           }
           pkgDT <- rbindlistRecursive(pkgDTList) # the pkgNoVoR was just a pointer
