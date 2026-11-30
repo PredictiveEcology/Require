@@ -63,15 +63,12 @@ test_that("extract.R -- filenames argument and edge cases", {
   out5 <- extractPkgName()
   testthat::expect_identical(out5, character())
 
-  # trimVersionNumber with usePak = TRUE: line 120 `ew <- ew | grepl("@", ...)` is hit.
-  # The gsub strips version-number patterns, not branch names, so @branch stays.
+  # trimVersionNumber: the gsub strips version-number patterns, not branch names, so @branch stays.
   # Test that an entry with BOTH @branch AND (>=ver) has the version spec stripped.
-  withr::with_options(list(Require.usePak = TRUE), {
-    res <- trimVersionNumber("PredictiveEcology/reproducible@development (>=1.0.0)")
-    testthat::expect_false(grepl(">=1.0.0", res))  # version stripped
-    # @development may or may not remain depending on gsub pattern; just check no error
-    testthat::expect_true(is.character(res))
-  })
+  res <- trimVersionNumber("PredictiveEcology/reproducible@development (>=1.0.0)")
+  testthat::expect_false(grepl(">=1.0.0", res))  # version stripped
+  # @development may or may not remain depending on gsub pattern; just check no error
+  testthat::expect_true(is.character(res))
 
   # extractPkgGitHub where some entries are NOT github (the !isGH branch)
   mixed <- c("data.table", "PredictiveEcology/reproducible")
@@ -386,27 +383,6 @@ test_that("cacheDir(create = TRUE) creates the directory", {
     testthat::expect_true(dir.exists(cd))
     # README copy only works with installed package (base::system.file finds inst/ files);
     # under devtools::load_all() the copy silently fails, so we only check dir creation.
-  })
-})
-
-test_that("removeOldFlatCachePkgs removes flat .tar.gz files", {
-  withr::with_envvar(c("R_REQUIRE_CACHE" = tempdir2("removeOldFlatTest3")), {
-    # Reset the guard flag so the function runs
-    pe <- Require:::pkgEnv()
-    pe[["oldFlatCacheChecked"]] <- NULL
-
-    ## removeOldFlatCachePkgs is a migration helper for the pre-#143 flat
-    ## layout inside Require's bookkeeping dir -- which after the
-    ## cache-helper consolidation is .requirePkgInfoDir(), not the new
-    ## cachePkgDir() (which under usePak = TRUE points at pak's cache).
-    flatDir <- Require:::.requirePkgInfoDir(create = TRUE)
-    fakeFile <- file.path(flatDir, "fakepkg_1.0.0.tar.gz")
-    file.create(fakeFile)
-    testthat::expect_true(file.exists(fakeFile))
-
-    result <- suppressMessages(Require:::removeOldFlatCachePkgs())
-    testthat::expect_null(result)
-    testthat::expect_false(file.exists(fakeFile))
   })
 })
 

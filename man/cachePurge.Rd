@@ -35,14 +35,11 @@ runs, so to omit a package delete the line (or comment it out -- both
 have the same effect). Version constraints such as \verb{pkg (>= 1.0)} do
 not parse inside \code{{...}} and must use the quoted string form.}
 
-\item{repos}{The remote repository (e.g., a CRAN mirror), passed to either
-\code{install.packages}, \code{install_github} or \code{installVersions}.
-\strong{When \code{options(Require.usePak = TRUE)}:} \code{repos} is added to pak's repository
-list via \code{options(repos)}. However, pak always includes CRAN and Bioconductor as
-built-in defaults regardless of this setting -- \code{repos} can only \emph{add} sources,
-it cannot prevent pak from also searching CRAN. This differs from the default
-(\code{usePak = FALSE}) behaviour where \code{repos} strictly controls which repositories
-are used. Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
+\item{repos}{The remote repository (e.g., a CRAN mirror). \code{repos} is added to
+pak's repository list via \code{options(repos)}. However, pak always includes CRAN
+and Bioconductor as built-in defaults regardless of this setting -- \code{repos}
+can only \emph{add} sources, it cannot prevent pak from also searching CRAN.
+Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
 }
 \value{
 Run for its side effect, namely, all cached objects are removed.
@@ -55,9 +52,7 @@ distinct from the package binary tarball cache.
 }
 \details{
 With \code{packages = TRUE}, the package binary cache is also cleared by
-calling \code{\link[=cacheClearPackages]{cacheClearPackages()}} -- which under \code{usePak = TRUE} (the
-default) delegates to \code{pak::cache_clean()}, and under the legacy path
-walks Require's bookkeeping dir directly.
+calling \code{\link[=cacheClearPackages]{cacheClearPackages()}}, which delegates to \code{pak::cache_clean()}.
 
 \code{purgeCache()} is a deprecated alias.
 }

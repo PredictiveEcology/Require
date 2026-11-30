@@ -1,5 +1,11 @@
 # Require (development version)
 
+## Removed
+
+* The non-pak install path is gone; pak now resolves and installs everything. `options(Require.usePak = FALSE)` (or `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per session.
+* The `install.packages` snapshot installer is gone, with its options `Require.snapshotInstaller*`. A snapshot (`Require(packageVersionFile = )`) always installs through pak.
+* `options(Require.useCranCache)` is removed. `sourcePkgs()` and `dlGitHubDESCRIPTION()` are deprecated; `Require.otherPkgs` and `Require.spatialPkgs` no longer affect installation. `sys` is no longer imported.
+
 ## New features
 
 * Experimental: `options(Require.cloneMethod = "hardlinkReadOnly")` (or `R_REQUIRE_CLONE_METHOD`) makes `Require.cloneFrom` hard-link package files instead of copying them, after taking the write permission off the source files. The files are then read-only under every name, so an in-place write to one (`file.copy(overwrite = TRUE)`, `writeBin()`) fails instead of emptying it in every library that shares it; installs, `remove.packages()` and clones still work, as they replace files and folders by rename. The default stays `"copy"`. The mode makes the source library's files read-only too, is never used on Windows or across file systems, and copies any package it cannot chmod or link. See `?RequireOptions`.
@@ -13,6 +19,11 @@
 * `UpdateOrInstall()` now forwards its arguments to `Install(install = "HEAD")` unevaluated, so unquoted package names work as they do in `Install()`. The install code now builds the installed-package specs and the `(HEAD)` suffix in one place each.
 
 ## Bug fixes
+
+* `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
+* When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
+* `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
+* `pkgDepIfDepRemoved()$IfRemoved` now lists the packages that go with each direct dependency, as documented; it listed the ones that stay.
 
 * `Require.cloneFrom` now copies packages and never hard-links them. Hard links made libraries share files, so when two runs cloned into one library at once (2026-11-25), one overwrote the other's links and emptied 26,525 package files in every library that shared them. Each package is copied into a working folder inside the destination library and renamed into place, so a clone replaces the whole package folder (an existing folder is renamed aside, then removed). The destination library is locked (`00LOCK-RequireClone`, holding its owner's process id and host) while it is cloned into; the lock is refreshed after each package, and taken over only if its owner has died (or, on another host or on Windows, after six hours). Leftover working folders of an interrupted clone are removed. The pak copy that `Install()` puts into a project library is a copy now, not a symlink. Copying 195 packages took 1-5 s against 0.7 s for hard links, 50 s for pak from its cache and about 15 min for a fresh install. The crancache staging in `doCranCacheCheck()` copies too. `linkOrCopy()` is kept, because SpaDES.project imports it, but Require no longer calls it.
 * `setLibPaths(updateRprofile = TRUE)` no longer writes a stray `}` into `.Rprofile`, after which R failed at startup with "unexpected 'else'" (a regression from adding `verbose` to the call in #234). Library paths are written as escaped strings, so a Windows path (`C:\Users\...`) no longer breaks the file. The block is now a fixed template rather than the deparsed source of `setLibPaths()` with lines deleted by count. The start and end markers and header lines are unchanged, so `setupOff()` and existing files work as before.

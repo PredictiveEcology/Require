@@ -199,18 +199,13 @@ test_that("canClone takes a compiled copy only if built for this platform, and n
   expect_identical(sort(rownames(Require:::canClone(ip))), c("pure", "saysYesButPure"))
 })
 
-test_that("always-from-source packages are cloned under pak, but not by the legacy path", {
+test_that("always-from-source packages are cloned", {
   from <- cloneFromLib()
   withr::local_options(Require.cloneFrom = from, Require.otherPkgs = "tinyCloneA")
   setSolve(resolved = c(tinyCloneA = "0.0.1"))
   to <- withr::local_tempdir()
   Require:::pakClonePackages(planDT("tinyCloneA"), libPaths = to, verbose = 0)
   expect_identical(dir(to), "tinyCloneA")
-
-  av <- cbind(Package = "tinyCloneA", Version = "0.0.1"); rownames(av) <- "tinyCloneA"
-  to2 <- withr::local_tempdir()
-  Require:::clonePackages(from, list(pkgs = "tinyCloneA", available = av), libPaths = to2, verbose = 0)
-  expect_identical(dir(to2), character())
 })
 
 test_that("a GitHub ref is cloned only from a copy of the commit pak resolved", {
@@ -294,22 +289,6 @@ test_that("cloneFrom = TRUE means R_LIBS, R_LIBS_USER and R_LIBS_SITE, never the
   expect_identical(Require:::cloneSources(FALSE, toLib = target), character())
   expect_identical(Require:::cloneSources(NULL, toLib = target), character())
   expect_identical(Require:::cloneSources(a, toLib = target), norm(a))
-})
-
-test_that("the legacy path clones the exact version, never a development build or a GitHub install", {
-  from <- withr::local_tempdir()
-  tinyPkg(from, "tinyCloneA")
-  tinyPkg(from, "tinyCloneB")
-  tinyPkg(from, "tinyCloneC", extra = c("RemoteType: github", "RemoteSha: abc"))
-  tinyPkg(from, "tinyCloneD")
-  av <- cbind(Package = c("tinyCloneA", "tinyCloneB", "tinyCloneC", "tinyCloneD"),
-              Version = c("0.0.1", "0.0.2", "0.0.1", "0.0.1"))
-  rownames(av) <- av[, "Package"]
-  ipa <- list(pkgs = rownames(av), available = av)
-  to <- withr::local_tempdir()
-  out <- Require:::clonePackages(from, ipa, libPaths = to, skip = "tinyCloneD", verbose = 0)
-  expect_identical(dir(to), "tinyCloneA")
-  expect_identical(out$pkgs, c("tinyCloneB", "tinyCloneC", "tinyCloneD"))
 })
 
 test_that("a clone's version requirement on a base package is checked against R's own copy", {

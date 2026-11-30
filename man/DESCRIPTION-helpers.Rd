@@ -48,5 +48,6 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 A series of helpers to access and deal with GitHub packages
 }
 \details{
-\code{dlGitHubDESCRIPTION} retrieves the DESCRIPTION file from GitHub.com
+\code{dlGitHubDESCRIPTION} retrieves the DESCRIPTION file from GitHub.com. It is
+deprecated: \code{Require} no longer uses it, as dependencies are resolved by pak.
 }
