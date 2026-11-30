@@ -124,11 +124,5 @@ envPkgDepArchiveDetailsInner <- function() {
 .envPkgName <- ".Require.pkgEnv"
 .envPkgStartTimeName <- "startTime"
 
-.envftbsp <- "FailedToBuildSrcPkg"
-
-.messInstPkgCounter <- 0
-
-envPkgDepDepsFilename <- "pkgDepCache.rds"
-
 archiveFile <- function(repo)
   sprintf("%s/src/contrib/Meta/archive.rds", repo)

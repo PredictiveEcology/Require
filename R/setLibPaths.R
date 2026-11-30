@@ -61,6 +61,8 @@
 #' Require:::.cleanup(opts)
 #' unlink(otherLib, recursive = TRUE)
 #'
+## The code that setLibPathsUpdateRprofile() writes into .Rprofile (setLibPathsBlockCode) does what
+## the body below does; change one and change the other.
 setLibPaths <- function(libPaths, standAlone = TRUE,
                         updateRprofile = getOption("Require.updateRprofile", FALSE),
                         exact = FALSE, verbose = getOption("Require.verbose")) {
@@ -71,7 +73,7 @@ setLibPaths <- function(libPaths, standAlone = TRUE,
   libPaths <- checkLibPaths(libPaths, exact = exact)
 
   if (!is.null(updateRprofile)) {
-    setLibPathsUpdateRprofile(libPaths, standAlone, updateRprofile)
+    setLibPathsUpdateRprofile(libPaths, standAlone, updateRprofile, verbose = verbose)
   }
   gte4.1 <- isTRUE(getRversion() >= "4.1")
   if (gte4.1) { # now correct behaviour; remaining parts unnecessary
@@ -113,36 +115,43 @@ setLibPathsUpdateRprofile <- function(libPaths, standAlone = TRUE, updateRprofil
         }
       }
     }
-    if (any(grepl(setLibPathsStartText, readLines(".Rprofile")))) {
+    ## encodeString() escapes a Windows path's backslashes (`C:\Users` is not valid in an R string);
+    ## for any other path it gives the same line as before
+    libPathsLine <- paste0("._libPaths <- c(", paste(encodeString(libPaths, quote = "'"), collapse = ", "), ")")
+    standAloneLine <- paste0("._standAlone <- ", standAlone)
+    old <- removeSetLibPathsBlock(updateRprofile)
+    prevLibPathsLine <- NULL
+    sameBlock <- FALSE
+    if (old$found) {
+      sameBlock <- libPathsLine %in% old$block && standAloneLine %in% old$block
+      if (!sameBlock) {
+        ## the project's library changed (e.g. a new folder or R version): replace the old block,
+        ## keeping what it recorded as the libPaths to go back to
+        prevLibPathsLine <- old$prevLibPathsLine
+        newFile <- newFile || old$newFile
+        writeLines(old$lines, con = updateRprofile)
+        messageVerbose("The .Rprofile already had a different setLibPaths; replacing it with ",
+                       paste(libPaths, collapse = ", "),
+                       verbose = verbose, verboseLevel = 0)
+      }
+    }
+    if (sameBlock) {
       messageVerbose(alreadyInRprofileMessage, verbose = verbose, verboseLevel = 1)
     } else {
-      bodyFn <- format(body(Require::setLibPaths))
-      lineWCheckPath <- grepl("checkPath.normPath|checkLibPaths", bodyFn)
-      bodyFn[lineWCheckPath] <- "    if (!dir.exists(libPaths[1])) dir.create(libPaths[1], recursive = TRUE)"
-      lineWReturn <- grepl("return.*oldLibPaths", bodyFn)
-      bodyFn <- bodyFn[!lineWReturn]
-      bodyFn <- gsub("tail", "utils::tail", bodyFn)
-      bodyFn <- gsub("shim_env", ".shim_env", bodyFn)
-      bodyFn <- gsub("shim_fun", ".shim_fun", bodyFn)
-      bodyFn <- gsub("oldLibPaths", ".oldLibPaths", bodyFn)
-      lineWMissing <- which(grepl("missing.libPaths", bodyFn))
-      bodyFn <- bodyFn[-(lineWMissing:(lineWMissing + 2))]
-      lineWRprofileToUpdate <- which(grepl("is\\.null\\(updateRprofile\\)", bodyFn))
-      bodyFn <- bodyFn[-(lineWRprofileToUpdate:(lineWRprofileToUpdate + 2))]
-      bodyFn <- gsub("\\<standAlone\\>", "._standAlone", bodyFn)
-      bodyFn <- gsub("\\.libPaths", "origDotlibPaths", bodyFn)
-      bodyFn <- gsub("\\<libPaths\\>", "._libPaths", bodyFn)
-      bodyFn <- gsub("origDotlibPaths", ".libPaths", bodyFn)
       bodyFn <- c(
         paste0(
           "\n", setLibPathsStartText, " #### ", newFileTrigger, newFile,
           " # DO NOT EDIT BETWEEN THESE LINES"
         ),
         "### DELETE THESE LINES BELOW TO RESTORE STANDARD R Package LIBRARY",
-        paste0("### ", prevLibPathsText, paste(.libPaths(), collapse = ", ")),
-        paste0("._libPaths <- c('", paste(libPaths, collapse = "', '"), "')"),
-        paste0("._standAlone <- ", standAlone),
-        bodyFn,
+        if (is.null(prevLibPathsLine) || is.na(prevLibPathsLine)) {
+          paste0("### ", prevLibPathsText, paste(.libPaths(), collapse = ", "))
+        } else {
+          prevLibPathsLine
+        },
+        libPathsLine,
+        standAloneLine,
+        setLibPathsBlockCode,
         if (verbose >= 1) {
           resetRprofileMessage(updateRprofile)
         },
@@ -166,28 +175,19 @@ checkMissingLibPaths <- function(libPaths, updateRprofile = NULL, verbose = getO
     noChange <- FALSE
     if (is.character(updateRprofile)) {
       if (file.exists(updateRprofile)) {
-        ll <- readLines(updateRprofile)
-        bounds <- which(grepl("#### setLibPaths", ll))
-        if (length(bounds)) {
+        old <- removeSetLibPathsBlock(updateRprofile)
+        if (old$found) {
           messageVerbose("removing custom libPaths in .Rprofile",
             verbose = verbose, verboseLevel = 1
           )
-          if (identical("", ll[bounds[1] - 1])) {
-            bounds[1] <- bounds[1] - 1
-          }
-          newFileLine <- grepl(newFileTrigger, ll)
-          newFile <- gsub(paste0(".*", newFileTrigger, "([[:alpha:]]+) .*"), "\\1", ll[newFileLine])
-          wasNew <- as.logical(newFile)
-          prevLines <- grepl(prevLibPathsText, ll)
-          prevLibPaths <- strsplit(gsub(paste0(".*", prevLibPathsText), "", ll[prevLines]), split = ", ")[[1]]
+          prevLibPaths <- strsplit(sub(paste0(".*", prevLibPathsText), "", old$prevLibPathsLine),
+                                   split = ", ")[[1]]
           .libPaths(prevLibPaths)
 
-          # needs to be NEW and starts on 2nd line
-          if (isTRUE(wasNew) && which(newFileLine) == 2) {
+          if (old$newFile) {
             file.remove(updateRprofile)
           } else {
-            ll <- ll[-(bounds[1]:bounds[2])]
-            writeLines(ll, con = updateRprofile)
+            writeLines(old$lines, con = updateRprofile)
           }
         } else {
           noChange <- TRUE
@@ -208,6 +208,25 @@ checkMissingLibPaths <- function(libPaths, updateRprofile = NULL, verbose = getO
   return(invisible())
 }
 
+## Finds the setLibPaths block in an .Rprofile file and returns the file's lines without it
+## (and without the blank line written before it). `newFile` is TRUE if the block's own
+## "New File:" flag says setLibPaths created the file and nothing else is left in it.
+removeSetLibPathsBlock <- function(updateRprofile) {
+  ll <- readLines(updateRprofile)
+  start <- grep(setLibPathsStartText, ll)[1]
+  out <- list(found = !is.na(start), lines = ll, block = character(), prevLibPathsLine = NA_character_,
+              newFile = FALSE)
+  if (!out$found) return(out)
+  end <- grep(setLibPathsEndText, ll)
+  end <- c(end[end >= start], start)[1]
+  out$block <- ll[start:end]
+  if (start > 1 && identical("", ll[start - 1])) start <- start - 1
+  out$lines <- ll[-(start:end)]
+  out$prevLibPathsLine <- grep(prevLibPathsText, out$block, value = TRUE)[1]
+  out$newFile <- any(grepl(paste0(newFileTrigger, "TRUE"), out$block)) && !any(nzchar(out$lines))
+  out
+}
+
 resetRprofileMessage <- function(updateRprofile = ".Rprofile") {
   paste0("message(\"To reset libPaths to previous state, run: Require::setupOff() (or delete section in .Rprofile file)\") ")
 }
@@ -216,6 +235,31 @@ checkTRUERprofile <- function(updateRprofile) {
   if (isTRUE(updateRprofile)) updateRprofile <- ".Rprofile"
   updateRprofile
 }
+
+## The code in the .Rprofile block that sets the library, after the `._libPaths` and `._standAlone`
+## lines. A fixed template, not deparsed from setLibPaths(): a block cut out of deparsed source by
+## line counts broke whenever setLibPaths() changed (#234 left a stray `}` and R failed to start).
+setLibPathsBlockCode <- c(
+  "{",
+  "    .oldLibPaths <- .libPaths()",
+  "    if (!dir.exists(._libPaths[1])) dir.create(._libPaths[1], recursive = TRUE)",
+  "    gte4.1 <- isTRUE(getRversion() >= \"4.1\")",
+  "    if (gte4.1) {",
+  "        do.call(.libPaths, list(new = ._libPaths, include.site = !._standAlone))",
+  "    }",
+  "    .shim_fun <- .libPaths",
+  "    .shim_env <- new.env(parent = environment(.shim_fun))",
+  "    if (isTRUE(._standAlone)) {",
+  "        .shim_env$.Library <- utils::tail(.libPaths(), 1)",
+  "    } else {",
+  "        .shim_env$.Library <- .libPaths()",
+  "    }",
+  "    .shim_env$.Library.site <- character()",
+  "    environment(.shim_fun) <- .shim_env",
+  "    .shim_fun(unique(._libPaths))",
+  "    message(\".libPaths() is now: \", paste(.libPaths(), collapse = \", \"))",
+  "}"
+)
 
 prevLibPathsText <- "Previous .libPaths: "
 commentCharsForSetLibPaths <- "#### setLibPaths "

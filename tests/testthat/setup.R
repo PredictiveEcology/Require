@@ -25,7 +25,6 @@ if (!nzchar(Sys.getenv("R_USER_CACHE_DIR")) && !interactive()) {
   rm(.userCacheDir)
 }
 verboseForDev <- -2
-Require.usePak <- TRUE#Sys.getenv("R_REQUIRE_USE_PAK", "false") == "true"
 Require.installPackageSys <- 2L#2 * (isMacOS() %in% FALSE)
 Require.offlineMode <- FALSE
 usePkgCache <- tempdir2("RequireCacheForTests") # or NULL for using default
@@ -65,7 +64,9 @@ notOnCranOrCIInteractive <- interactive() && notOnCranOrCI &&
 # try(rm(getFromCache1, getDeps1, getDepsFromCache1), silent = TRUE); i <- 0
 withr::local_options(
   .new = list(
-    Require.usePak = Require.usePak,
+    ## No cloning from the personal library: a test's outcome must not depend on what happens
+    ## to be installed there (see helper_0.R). The cloneFrom tests set it themselves.
+    Require.cloneFrom = FALSE,
     Require.verbose = ifelse(notOnCranOrCI, verboseForDev, -2)
   ),
   .local_envir = teardown_env()
@@ -195,7 +196,7 @@ withr::defer(.libPaths(lp), envir = teardown_env())
 ## R CMD check makes the `.Rcheck` directory itself `.libPaths()[1]`, so any
 ## `Require()`/`Install()` in the suite that does not pass its own `libPaths`
 ## treats it as the project library and -- correctly, for a real project lib --
-## symlinks pak into it (`ensurePakInProjectLib()`). What is left behind is
+## copies pak into it (`ensurePakInProjectLib()`). What is left behind is
 ## `<pkg>.Rcheck/pak`, which "checking for non-standard things in the check
 ## directory" reports as a NOTE. It is the suite's detritus, not something a
 ## user would ever end up with, so clear it on the way out. Guarded on pak not
@@ -228,7 +229,6 @@ if (Sys.info()["user"] %in% "emcintir") {
   secretPath <- if (isWindows()) "c:/Eliot/.secret" else "/home/emcintir/.secret"
   withr::local_options(
     .local_envir = teardown_env(),
-    Require.cloneFrom = Sys.getenv("R_LIBS_USER"),
     "Require.installPackagesSys" = Require.installPackageSys,
     Ncpus = 8,
     Require.origLibPathForTests = .libPaths()[1],
@@ -239,8 +239,7 @@ if (Sys.info()["user"] %in% "emcintir") {
   cat(paste0("Num Cached Pkgs: ",
              length(dir(file.path(Sys.getenv("R_REQUIRE_CACHE"), "packages/4.4"), recursive = FALSE)),
              "\n"))
-  print(options()[c("Ncpus", "repos", "Require.installPackagesSys", "Require.verbose",
-                    "Require.cloneFrom", "Require.usePak")])
+  print(options()[c("Ncpus", "repos", "Require.installPackagesSys", "Require.verbose")])
   print(paste("Cache size:", length(dir(cachePkgDir())), "files"))
 } else {
   ## clean up cache on GA and other

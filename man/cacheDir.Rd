@@ -33,8 +33,7 @@ returns the package binary tarball cache.
 \tabular{llll}{
    Function \tab What it holds \tab Default location \tab Knob \cr
    \code{cacheDir()} \tab Require-internal bookkeeping (SHA DB, mirrors.csv, pkgDep cache) \tab \code{tools::R_user_dir("Require", "cache")} \tab \code{R_REQUIRE_CACHE} \cr
-   \code{cachePkgDir()} \tab Package binary tarballs \tab pak's \code{cache_summary()$cachepath} (pak mode) \tab \code{R_USER_CACHE_DIR} (via pak) \cr
-   \code{cachePkgDir()} \tab Package binary tarballs \tab \verb{<cacheDir>/packages/<Rver>} (legacy) \tab \code{R_REQUIRE_CACHE} \cr
+   \code{cachePkgDir()} \tab Package binary tarballs \tab pak's \code{cache_summary()$cachepath} \tab \code{R_USER_CACHE_DIR} (via pak) \cr
 }
 
 
@@ -45,21 +44,15 @@ to sibling subdirectories of \verb{/some/path/R/} -- pak's cache lands in
 set up a shared cache across machines or R versions.
 }
 
-\section{How \code{cachePkgDir()} changes with \code{usePak}}{
+\section{\code{cachePkgDir()}}{
 
 
-\describe{
-\item{\code{getOption("Require.usePak", TRUE)} (default)}{Thin wrapper over
-\code{pak::cache_summary()$cachepath}. The directory is owned by pak/pkgcache;
-location is controlled by \code{R_USER_CACHE_DIR} (read at pak's subprocess
-spawn time). Default: \code{tools::R_user_dir("pkgcache", "cache")/pkg}.}
-\item{\code{usePak = FALSE} (legacy)}{Returns \verb{<cacheDir>/packages/<Rver>},
-controlled by \code{R_REQUIRE_CACHE}.}
-}
+Thin wrapper over \code{pak::cache_summary()$cachepath}. The directory is owned
+by pak/pkgcache; location is controlled by \code{R_USER_CACHE_DIR} (read at pak's
+subprocess spawn time). Default: \code{tools::R_user_dir("pkgcache", "cache")/pkg}.
 
-Require-internal bookkeeping files always live next to the legacy path
-(\verb{<cacheDir>/packages/<Rver>}) regardless of \code{usePak} -- pak doesn't know
-about them and would treat them as stray files.
+Require-internal bookkeeping files live in \verb{<cacheDir>/packages/<Rver>} --
+pak doesn't know about them and would treat them as stray files.
 }
 
 \section{Deprecations}{

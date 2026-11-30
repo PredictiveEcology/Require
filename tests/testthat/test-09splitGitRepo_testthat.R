@@ -56,3 +56,62 @@ testthat::test_that("splitGitRepo is vectorised and names elements by repo", {
   testthat::expect_identical(unname(unlist(g$subFolder)), c(NA_character_, "z"))
   testthat::expect_identical(names(g$repo), c("b", "y"))
 })
+
+testthat::test_that("splitGitRepo decodes %2F in a branch name", {
+  g <- Require:::splitGitRepo("Acct/Repo@feature%2Fx")
+  testthat::expect_identical(g$br[[1]], "feature/x")
+  testthat::expect_true(is.na(g$subFolder[[1]]))
+
+  g <- Require:::splitGitRepo("Acct/Repo@feature%2fx/modules/mod")
+  testthat::expect_identical(g$br[[1]], "feature/x")
+  testthat::expect_identical(g$subFolder[[1]], "modules/mod")
+
+  ## unescaped: the first segment is still the branch
+  g <- Require:::splitGitRepo("Acct/Repo@feature/x")
+  testthat::expect_identical(g$br[[1]], "feature")
+  testthat::expect_identical(g$subFolder[[1]], "x")
+})
+
+## parseGitHub() (package refs) and splitGitRepo() (repo downloads) are two parsers of
+## one spec, and must agree.
+testthat::test_that("parseGitHub and splitGitRepo agree on account, repo, branch, subfolder", {
+  specs <- c("A/R@dev", "A/R", "A/R/sub@dev", "A/R@fix%2Fpak-x", "A/R/sub@fix%2Fy",
+             "A/R@dev (>= 1.0)")
+  p <- Require:::parseGitHub(specs)
+  g <- Require:::splitGitRepo(specs)
+  sub <- if (is.null(p$GitSubFolder)) NA_character_ else p$GitSubFolder
+  testthat::expect_identical(p$Account, unname(unlist(g$acct)))
+  testthat::expect_identical(p$Repo, unname(unlist(g$repo)))
+  testthat::expect_identical(p$Branch, unname(unlist(g$br)))
+  testthat::expect_identical(sub, unname(unlist(g$subFolder)))
+})
+
+testthat::test_that("parseGitHub: a package ref's branch may contain '/'", {
+  p <- Require:::parseGitHub(c("A/R@fix/pak-x", "A/R/sub@fix/sub-y"))
+  testthat::expect_identical(p$Account, c("A", "A"))
+  testthat::expect_identical(p$Repo, c("R", "R"))
+  testthat::expect_identical(p$Branch, c("fix/pak-x", "fix/sub-y"))
+  testthat::expect_identical(p$GitSubFolder, c(NA, "sub"))
+})
+
+## With the subfolder before "@" (`Acct/Repo/sub@fix/x`), everything after "@" can only
+## be the branch. splitGitRepo() still cut it at the first "/", unlike parseGitHub().
+testthat::test_that("splitGitRepo: a subfolder before '@' leaves the whole rest as the branch", {
+  g <- Require:::splitGitRepo("PE/myMod/subFolder@fix/thisone")
+  testthat::expect_identical(g$br[[1]], "fix/thisone")
+  testthat::expect_identical(g$subFolder[[1]], "subFolder")
+  specs <- c("PE/myMod/subFolder@fix/thisone", "PE/myMod/a/b@fix%2Fy", "PE/myMod/sub@dev")
+  p <- Require:::parseGitHub(specs)
+  g <- Require:::splitGitRepo(specs)
+  testthat::expect_identical(p$Branch, unname(unlist(g$br)))
+})
+
+## masterMainToHead() matched "@main"/"@master" as a prefix, so a branch that only
+## starts with those words was rewritten: `@maintenance` became `@HEADtenance`.
+testthat::test_that("masterMainToHead rewrites only a whole 'main' or 'master' branch", {
+  testthat::expect_identical(
+    Require:::masterMainToHead(c("A/R@main", "A/R@master (>= 1.0)", "A/R@main(>=1.0)", "A/R",
+                                 "A/R@maintenance", "A/R@master-fix", "A/R@main/x", "A/R@dev")),
+    c("A/R@HEAD", "A/R@HEAD (>= 1.0)", "A/R@HEAD(>=1.0)", "A/R@HEAD",
+      "A/R@maintenance", "A/R@master-fix", "A/R@main/x", "A/R@dev"))
+})

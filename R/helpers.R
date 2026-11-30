@@ -394,6 +394,10 @@ modifyList3 <- function(..., keep.null = TRUE) {
 #' link (symlink) before falling back to copying the file. "File" here can mean
 #' a file or a directory.
 #'
+#' Hard links make two paths share one file, so a write to either changes both. Require
+#' no longer uses `linkOrCopy()` (clones are copies); it stays because other packages
+#' import it. Do not use it for files that are later written in place.
+#'
 #' @rdname linkOrCopy
 #' @param from,to character vectors, containing file names or paths.
 #' @param allowSymlink Logical. If `FALSE`, the default, then it will try
@@ -434,10 +438,6 @@ fileRenameOrMove <- function(from, to) {
   }, error = function(e) invisible(rep(FALSE, length(from)))) # e.g. path too long on old Windows
 }
 
-timestamp <- function() {
-  format(Sys.time(), "%Y%m%d%H%M%S")
-}
-
 #' Similar to base::message, but with an verbosity threshold
 #'
 #' This will only show a message if the value of `verbose` is greater than the
@@ -467,64 +467,6 @@ messageVerbose <-
       message(...)
     }
   }
-
-#' @rdname messageVerbose
-#' @inheritParams Require
-#' @param pre A single text string to paste before the counter
-#' @param post A single text string to paste after the counter
-#' @param counter An integer indicating which iteration is being done
-#' @param total An integer indicating the total number to be done.
-#' @param minCounter An integer indicating the minimum (i.e,. starting value)
-messageVerboseCounter <-
-  function(pre = "",
-           post = "",
-           verbose = getOption("Require.verbose"),
-           verboseLevel = 1,
-           counter = 1,
-           total = 1,
-           minCounter = 1) {
-    total <- max(counter, total)
-    minCounter <- min(minCounter, counter)
-    mess <-
-      paste0(
-        paddedFloatToChar(counter, padL = nchar(total), pad = " "),
-        " of ", total
-      )
-    numCharsNeeded <- nchar(mess) + 1
-    messWithPrePost <- paste0(pre, mess, post)
-    if (counter == minCounter) {
-      messageVerbose(rep(" ", numCharsNeeded),
-                     verbose = verbose,
-                     verboseLevel = verboseLevel
-      )
-    }
-    messageVerbose(
-      rep("\b", numCharsNeeded),
-      messWithPrePost,
-      verbose = verbose,
-      verboseLevel = verboseLevel
-    )
-  }
-
-#' This environment variable "R_TESTS" is set during testing, and it points to a file
-#' called `Startup.Rs` that is placed in the `.libPaths()`.
-#' If the `.libPaths()` is changed during the testing,
-#' then that file will not be found, and install.packages will
-#' fail to install a package with an error of source file not found.
-#' See: <https://github.com/HenrikBengtsson/startup/issues/19>.
-#'
-#' The environment variable is set here:
-#' `https://github.com/wch/r-source/blob/8b6429feb661b02e2b2b6df1757b31cf1250a33e/src/library/tools/R/testing.R#L472-Lundefined`
-#'
-#' @keywords internal
-R_TESTSomit <- function() {
-  origR_TESTS <- Sys.getenv("R_TESTS")
-  if (!identical(origR_TESTS, "")) {
-    Sys.setenv(R_TESTS = "")
-  }
-  return(origR_TESTS)
-}
-
 
 #' Like `setdiff`, but takes into account names
 #'
@@ -563,7 +505,7 @@ setdiffNamed <- function(l1, l2, missingFill) {
     dif[[1]] <-
       mapply(x = changed1, function(x) {
         missingFill
-      }, USE.NAMES = TRUE)
+      }, USE.NAMES = TRUE, SIMPLIFY = !is.list(l1))
   }
   dif[[2]] <- l1[changed2]
   dif[[3]] <- l1[names(changed3)]
@@ -643,66 +585,20 @@ SysInfo <-
   Sys.getenv("R_REQUIRE_RUN_ALL_EXAMPLES") == "true"
 }
 
-doCranCacheCheck <- function(localFiles, verbose = getOption("Require.verbose")) {
-  if (getOption("Require.useCranCache", FALSE)) {
-    pe <- pkgEnv()
-    if (is.null(pe[["crancacheCheck"]])) {
-      pe[["crancacheCheck"]] <- TRUE
-      crancache <- crancacheFolder()
-      if (dir.exists(crancache)) {
-        ccFiles <- dir(crancache, full.names = TRUE, recursive = TRUE)
-        ccFiles <- grep("PACKAGES", ccFiles, invert = TRUE, value = TRUE)
-        alreadyThere <- basename(ccFiles) %in% basename(localFiles)
-        if (any(!alreadyThere)) {
-          ccFiles <- ccFiles[!alreadyThere]
-          ## crancache integration is a legacy non-pak workflow -- staging
-          ## directory lives next to Require's other bookkeeping rather
-          ## than in pak's cache (pak doesn't index files dropped here).
-          toFiles <- file.path(.requirePkgInfoDir(create = TRUE), basename(ccFiles))
-          linked <- linkOrCopy(ccFiles, toFiles)
-          messageVerbose(blue("crancache had some packages; creating link or copy in Require Cache"),
-                         verbose = verbose, verboseLevel = 1
-          )
-          localFiles <- dir(.requirePkgInfoDir(), full.names = TRUE)
-        }
-      }
-    }
-  }
-  return(localFiles)
-}
-
-# library(rversions)
-# dput(tail(r_versions(), 12))
-rversionHistory <- as.data.table(
-  structure(list(
-    version = c("4.0.5",
-                "4.1.0", "4.1.1", "4.1.2", "4.1.3",
-                "4.2.0", "4.2.1", "4.2.2", "4.2.3",
-                "4.3.0", "4.3.1", "4.3.2"),
-    date = structure(c(1617174315,
-                       1621321522, 1628579106, 1635753912, 1646899538,
-                       1650611141, 1655967933, 1667203554, 1678867561,
-                       1682060774, 1686899167, 1698739662), class = c("POSIXct", "POSIXt"
-                       ), tzone = "UTC"),
-    nickname = c("Shake and Throw",
-                 "Camp Pontanezen", "Kick Things", "Bird Hippie", "One Push-Up",
-                 "Vigorous Calisthenics", "Funny-Looking Kid", "Innocent and Trusting", "Shortstop Beagle",
-                 "Already Tomorrow", "Beagle Scouts", "Eye Holes")),
-    row.names = 122:133, class = "data.frame")
-)
-
-crancacheFolder <- function() {
-  crancache <- file.path(dirname(dirname(tools::R_user_dir("Require", "cache"))), "R-crancache")
-}
-
 colr <- function(..., digit = 32) paste0("\033[", digit, "m", paste0(...), "\033[39m")
-purple <- function(...) colr(..., digit = "38;5;129m")
-black <- function(...) colr(..., digit = 30)
-green2 <- function(...) colr(..., digit = 38)
-cyan <- function(...) colr(..., digit = 29)
 red <- function(...) colr(..., digit = 31)
 green <- function(...) colr(..., digit = 32)
 yellow <- function(...) colr(..., digit = 33)
 blue <- function(...) colr(..., digit = 34)
 turquoise <- function(...) colr(..., digit = 36)
-greyLight <- function(...) colr(..., digit = 90)
+
+## The non-pak install path was removed. `options(Require.usePak = FALSE)` is
+## ignored; say so once per session.
+warnUsePakFalse <- function() {
+  if (isFALSE(getOption("Require.usePak")) && is.null(pkgEnv()[["usePakFalseWarned"]])) {
+    assign("usePakFalseWarned", TRUE, envir = pkgEnv())
+    warning("options(Require.usePak = FALSE) is ignored: the non-pak install path has been ",
+            "removed from Require and pak is always used.", call. = FALSE)
+  }
+  invisible()
+}
