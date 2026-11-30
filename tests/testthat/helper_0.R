@@ -60,7 +60,7 @@ requireSourceLib <- local({
 
 requireIntoTestLib <- function(destLib) {
   ## Require's own non-base Imports; pak is excluded on purpose, as above
-  linkTestSupportInto(destLib, pkgs = c("callr", "data.table", "processx", "sys"))
+  linkTestSupportInto(destLib, pkgs = c("callr", "data.table", "processx"))
   srcLib <- requireSourceLib()
   if (!is.null(srcLib)) {
     linkTestSupportInto(destLib, pkgs = "Require", srcLibs = srcLib)

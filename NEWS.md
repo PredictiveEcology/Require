@@ -1,5 +1,11 @@
 # Require (development version)
 
+## Removed
+
+* The non-pak install path is gone; pak now resolves and installs everything. `options(Require.usePak = FALSE)` (or `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per session.
+* The `install.packages` snapshot installer is gone, with its options `Require.snapshotInstaller*`. A snapshot (`Require(packageVersionFile = )`) always installs through pak.
+* `options(Require.useCranCache)` is removed. `sourcePkgs()` and `dlGitHubDESCRIPTION()` are deprecated; `Require.otherPkgs` and `Require.spatialPkgs` no longer affect installation. `sys` is no longer imported.
+
 ## New features
 
 * `install = "HEAD"`, or `options(Require.install = "HEAD")`, installs every requested package, GitHub or CRAN, if missing and updates it if not current: to the latest commit of its branch (GitHub) or the newest release (CRAN), as if each were written `"pkg (HEAD)"`. This replaces a minimum version (`>=`), as modules usually write, and other requests for the same package; a package with an exact or maximum version is kept as requested. Dependencies are updated only when they fail a version floor, like `pak::pak(upgrade = FALSE)`. Packages already loaded are installed too, with the usual "Please restart R" warning. New `UpdateOrInstall()` is `Install(packages, install = "HEAD", ...)`. Set the option before `setupProject()` to update all of a project's packages. `Install()` now also takes `"force"` and `"HEAD"` from `Require.install`.

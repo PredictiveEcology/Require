@@ -93,14 +93,11 @@ to create isolated, stand alone package installations, if used with
 \code{standAlone = FALSE} or will set (temporarily) \code{.libPaths()} to
 \verb{c(libPaths, tail(libPaths(), 1)} to keep base packages.}
 
-\item{install_githubArgs}{Deprecated. Values passed here are merged with
-\code{install.packagesArgs}, with the \code{install.packagesArgs} taking precedence
-if conflicting.}
+\item{install_githubArgs}{Deprecated and ignored. Installs go through pak.}
 
-\item{install.packagesArgs}{List of optional named arguments, passed to
-\code{install.packages}. Default is only \code{--no-multi-arch}, meaning that only
-the current architecture will be built and installed (e.g., 64 bit, not 32 bit,
-in many cases).}
+\item{install.packagesArgs}{Deprecated and ignored: installs go through
+pak, which does not take \code{install.packages()} arguments. Must still be a
+list with named elements if supplied.}
 
 \item{standAlone}{Logical. If \code{TRUE}, all packages will be installed to and
 loaded from the \code{libPaths} only. NOTE: If \code{TRUE}, THIS WILL CHANGE THE
@@ -136,14 +133,11 @@ possibly after they are installed. If a character string, then it will only
 call \code{require} on those specific packages (i.e., it will install the ones
 listed in \code{packages}, but load the packages listed in \code{require})}
 
-\item{repos}{The remote repository (e.g., a CRAN mirror), passed to either
-\code{install.packages}, \code{install_github} or \code{installVersions}.
-\strong{When \code{options(Require.usePak = TRUE)}:} \code{repos} is added to pak's repository
-list via \code{options(repos)}. However, pak always includes CRAN and Bioconductor as
-built-in defaults regardless of this setting -- \code{repos} can only \emph{add} sources,
-it cannot prevent pak from also searching CRAN. This differs from the default
-(\code{usePak = FALSE}) behaviour where \code{repos} strictly controls which repositories
-are used. Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
+\item{repos}{The remote repository (e.g., a CRAN mirror). \code{repos} is added to
+pak's repository list via \code{options(repos)}. However, pak always includes CRAN
+and Bioconductor as built-in defaults regardless of this setting -- \code{repos}
+can only \emph{add} sources, it cannot prevent pak from also searching CRAN.
+Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
 
 \item{purge}{Logical. Should all caches be purged? Default is
 \code{getOption("Require.purge", FALSE)}. There is a lot of internal caching of

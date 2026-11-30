@@ -16,7 +16,7 @@ URL:
     https://Require.predictiveecology.org,
     https://github.com/PredictiveEcology/Require
 Date: 2026-09-04
-Version: 2.1.1.9028
+Version: 2.1.1.9029
 Authors@R: c(
     person(given = "Eliot J B",
            family = "McIntire",
@@ -40,7 +40,6 @@ Imports:
     methods,
     pak,
     processx,
-    sys,
     tools,
     utils
 Suggests:
@@ -76,13 +75,13 @@ Collate:
     'CRAN.R'
     'Require-helpers.R'
     'Require-package.R'
-    'messages.R'
     'Require2.R'
     'RequireOptions.R'
     'cloneCheck.R'
     'envs.R'
     'extract.R'
     'helpers.R'
+    'messages.R'
     'pak.R'
     'pkgDep.R'
     'pkgDep3.R'

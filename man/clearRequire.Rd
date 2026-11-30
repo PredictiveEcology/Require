@@ -28,12 +28,10 @@ clearRequirePackageCache(
 \item{ask}{Logical. If \code{TRUE}, asks the user to confirm before deleting.}
 
 \item{Rversion}{An R version (major.minor, e.g., \code{"4.2"}). Defaults to
-the current R version. \strong{Ignored under \code{usePak = TRUE}} -- see
-"Migration note".}
+the current R version. \strong{Ignored} -- see "Migration note".}
 
-\item{clearCranCache}{Logical. If \code{TRUE}, also clears the local
-\code{crancache} cache, which is only relevant if
-\code{options(Require.useCranCache = TRUE)}.}
+\item{clearCranCache}{Ignored. It cleared the local \code{crancache} cache on
+the non-pak path, which has been removed.}
 
 \item{verbose}{Numeric or logical indicating how verbose should the function
 be. If -1 or -2, then as little verbosity as possible. If 0 or FALSE,
@@ -47,10 +45,8 @@ invisibly.
 }
 \description{
 Removes downloaded package archives from the cache that \code{\link[=cachePkgDir]{cachePkgDir()}}
-returns. With \code{usePak = TRUE} (the default) this delegates to
-\code{pak::cache_clean()} (no \code{packages} arg) or
-\code{pak::cache_delete(package = ...)} (selective). With \code{usePak = FALSE}
-it walks Require's legacy bookkeeping dir and unlinks tarballs there.
+returns. This delegates to \code{pak::cache_clean()} (no \code{packages} arg) or
+\code{pak::cache_delete(package = ...)} (selective).
 }
 \details{
 Require's own bookkeeping (SHA DB, mirrors.csv, available.packages
@@ -62,10 +58,10 @@ those as well.
 \section{Migration note}{
 
 
-The \code{Rversion} parameter is honoured only on the legacy path -- pak's
+The \code{Rversion} parameter is ignored -- pak's
 cache is not partitioned by R version the way Require's cache was, so
 \code{pak::cache_clean()}/\code{pak::cache_delete()} operate on the whole cache
 regardless of \code{Rversion}. The function emits a verbose note when
-\code{Rversion != versionMajorMinor()} under \code{usePak = TRUE}.
+\code{Rversion != versionMajorMinor()}.
 }
 

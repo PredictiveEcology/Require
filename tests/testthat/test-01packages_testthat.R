@@ -176,8 +176,8 @@ test_that("test 1", {
     ## The source is a library this test builds (plain copies of the installed packages), never
     ## the user's own library: clones are copies, and nothing here may touch the user's files.
     srcLib <- tempdir2("cloneSrc")
-    file.copy(find.package(c("Require", "sys", "data.table", "gitcreds")), srcLib, recursive = TRUE)
-    Require:::copyPackageFilesInner(c("Require", "sys", "data.table", "gitcreds"), srcLib, toLib = dir3)
+    file.copy(find.package(c("Require", "data.table", "gitcreds")), srcLib, recursive = TRUE)
+    Require:::copyPackageFilesInner(c("Require", "data.table", "gitcreds"), srcLib, toLib = dir3)
     warns <- capture_warnings(
       inst <- suppressMessages(
         Require::Require("PredictiveEcology/fpCompare",
@@ -357,7 +357,9 @@ test_that("test 1", {
                          "not a Require regression"))
   }
 
-  out <- dlGitHubDESCRIPTION(data.table::data.table(packageFullName = "r-forge/mumin/pkg"))
+  testthat::expect_warning(
+    out <- dlGitHubDESCRIPTION(data.table::data.table(packageFullName = "r-forge/mumin/pkg")),
+    "deprecated")
   testthat::expect_true({
     data.table::is.data.table(out)
   })
@@ -368,7 +370,7 @@ test_that("test 1", {
     file.exists(out[["DESCFile"]])
   })
 
-  out <- dlGitHubDESCRIPTION(pkg = character())
+  testthat::expect_warning(out <- dlGitHubDESCRIPTION(pkg = character()), "deprecated")
   testthat::expect_true({
     length(out) == 0
   })

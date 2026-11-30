@@ -25,7 +25,6 @@ if (!nzchar(Sys.getenv("R_USER_CACHE_DIR")) && !interactive()) {
   rm(.userCacheDir)
 }
 verboseForDev <- -2
-Require.usePak <- TRUE#Sys.getenv("R_REQUIRE_USE_PAK", "false") == "true"
 Require.installPackageSys <- 2L#2 * (isMacOS() %in% FALSE)
 Require.offlineMode <- FALSE
 usePkgCache <- tempdir2("RequireCacheForTests") # or NULL for using default
@@ -65,7 +64,6 @@ notOnCranOrCIInteractive <- interactive() && notOnCranOrCI &&
 # try(rm(getFromCache1, getDeps1, getDepsFromCache1), silent = TRUE); i <- 0
 withr::local_options(
   .new = list(
-    Require.usePak = Require.usePak,
     ## No cloning from the personal library: a test's outcome must not depend on what happens
     ## to be installed there (see helper_0.R). The cloneFrom tests set it themselves.
     Require.cloneFrom = FALSE,
@@ -241,8 +239,7 @@ if (Sys.info()["user"] %in% "emcintir") {
   cat(paste0("Num Cached Pkgs: ",
              length(dir(file.path(Sys.getenv("R_REQUIRE_CACHE"), "packages/4.4"), recursive = FALSE)),
              "\n"))
-  print(options()[c("Ncpus", "repos", "Require.installPackagesSys", "Require.verbose",
-                    "Require.usePak")])
+  print(options()[c("Ncpus", "repos", "Require.installPackagesSys", "Require.verbose")])
   print(paste("Cache size:", length(dir(cachePkgDir())), "files"))
 } else {
   ## clean up cache on GA and other
