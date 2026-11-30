@@ -92,12 +92,26 @@ test_that("opposite inequalities that cannot both hold keep the lower bound", {
 })
 
 test_that("a rejected `==` pin against a strict `>` floor is not pinned to the excluded version", {
-  skip(paste("bug: R/Require2.R:1507 (.pinSurvivorToMinimumAfterExactReject) rewrites a surviving",
-             "`> Y` as `== Y`, which `> Y` excludes; only `>= Y` can be pinned to Y"))
-  out <- Require:::confirmEqualsDontViolateInequalitiesThenTrim(
-    toPkgDTFull(c("a (==1.0)", "a (> 2.0)")), verbose = -2)
-  expect_false(identical(out$packageFullName, "a (== 2.0)"))
-  expect_true(Require:::compareVersion2("2.0", out$versionSpec, out$inequality) %in% FALSE)
+  ## `== 2.0` does not satisfy `> 2.0`, so the strict floor is kept as it is
+  f <- Require:::confirmEqualsDontViolateInequalitiesThenTrim
+  out <- f(toPkgDTFull(c("a (==1.0)", "a (> 2.0)")), verbose = -2)
+  expect_identical(out$packageFullName, "a (> 2.0)")
+  expect_identical(out$inequality, ">")
+  expect_identical(out$versionSpec, "2.0")
+  expect_identical(out$installResult, Require:::msgPackageViolation)
+
+  out <- f(toPkgDTFull(c("a (>3.0)", "a (== 2.0)")), verbose = -2)
+  expect_identical(out$packageFullName, "a (>3.0)")
+
+  ## a `>=` floor is still pinned to its minimum
+  out <- f(toPkgDTFull(c("a (==1.0)", "a (>= 2.0)")), verbose = -2)
+  expect_identical(out$packageFullName, "a (== 2.0)")
+
+  ## the helper itself: only the `>=` row of a rejected package is rewritten
+  dt <- toPkgDTFull(c("a (>= 2.0)", "a (> 2.5)", "b (>= 1.0)"))
+  Require:::.pinSurvivorToMinimumAfterExactReject(dt, toPkgDTFull("a (==1.0)"))
+  expect_identical(dt$packageFullName, c("a (== 2.0)", "a (> 2.5)", "b (>= 1.0)"))
+  expect_identical(dt$inequality, c("==", ">", ">="))
 })
 
 test_that("compareVersion3 flags each `>` row by whether the other rows already imply it", {
