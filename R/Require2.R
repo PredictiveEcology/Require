@@ -2167,7 +2167,14 @@ cloneMethod <- function(method = getOption("Require.cloneMethod", "copy")) {
   if (isWindows()) "copy" else method
 }
 
-# Experimental: make the folder `from` appear as `to`/<basename(from)> by hard-linking every file,
+# Top-level entries of an installed package that R CMD INSTALL makes itself (code, help, metadata).
+# Everything else in an installed package came from its inst/ folder (data files, databases,
+# templates), which a package may write into at run time, so linkPackageReadOnly() copies it.
+.cloneLinkableTop <- c("DESCRIPTION", "NAMESPACE", "INDEX", "Meta", "R", "data", "demo", "doc",
+                       "exec", "help", "html", "libs", "po")
+
+# Experimental: make the folder `from` appear as `to`/<basename(from)> by hard-linking each file
+# that R itself installed (see .cloneLinkableTop; files from inst/ are copied, keeping their mode),
 # after taking the write bits off the source file. Permissions belong to the inode, so the file is
 # read-only under every name and a later write in place (`file.copy(overwrite = TRUE)`, `writeBin()`)
 # fails with EACCES instead of truncating the file in every library that shares it. Replacing a
@@ -2191,10 +2198,12 @@ linkPackageReadOnly <- function(from, to, link = file.link, chmod = Sys.chmod) {
     mode <- as.integer(file.mode(src))
     orig <- setNames(mode, src)
     ro <- bitwAnd(mode, bitwNot(strtoi("222", 8L))) # no write bit for anyone
-    todo <- mode != ro
+    lnk <- sub("/.*", "", files) %in% .cloneLinkableTop # the rest came from inst/: copied
+    todo <- lnk & mode != ro
     all(!is.na(mode)) && !any(nzchar(Sys.readlink(src))) && dir.create(top) &&
       all(vapply(file.path(top, dirs), dir.create, logical(1))) &&
-      all(suppressWarnings(link(src, file.path(top, files)))) &&
+      all(suppressWarnings(link(src[lnk], file.path(top, files[lnk])))) &&
+      all(file.copy(src[!lnk], file.path(top, files[!lnk]), copy.mode = TRUE, copy.date = TRUE)) &&
       { changed <- src[todo]; all(chmod(src[todo], mode = as.octmode(ro[todo]))) }
   }, error = function(e) FALSE)
   if (!isTRUE(ok)) {

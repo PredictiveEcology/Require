@@ -99,8 +99,11 @@ every package pak plans to install; of several copies, the version pak
 resolved is preferred, then the highest.}
 \item{\code{cloneMethod}}{ Default: \code{"copy"}. How \code{cloneFrom} puts a package into the
 destination library: \code{"copy"} copies every file. \code{"hardlinkReadOnly"} is
-experimental: each file is hard-linked, not copied, after the write
-permission is taken off the \emph{source} file. Permissions belong to the file,
+experimental: each file that R itself installed (R code, compiled code,
+help, metadata) is hard-linked, not copied, after the write
+permission is taken off the \emph{source} file. Files the package ships in its
+\verb{inst/} folder (data files, databases) are copied as usual, because a
+package may write into those. Permissions belong to the file,
 not to a name for it, so the file is read-only in every library that shares it,
 and writing into it in place (\code{file.copy(overwrite = TRUE)}, \code{writeBin()},
 \verb{cat >}) is an error instead of silently emptying the file in all of them.

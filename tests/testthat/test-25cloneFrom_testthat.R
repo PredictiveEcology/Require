@@ -2,10 +2,14 @@
 ## them. Under pak (pakClonePackages()) a copy is used when it meets every version requirement; a
 ## GitHub ref needs the commit pak resolved, and a CRAN-style ref never takes a development build.
 
-tinyPkg <- function(lib, name, version = "0.0.1", imports = NULL, extra = NULL) {
+tinyPkg <- function(lib, name, version = "0.0.1", imports = NULL, extra = NULL, instFiles = NULL) {
   src <- withr::local_tempdir()
   p <- file.path(src, name)
   dir.create(file.path(p, "R"), recursive = TRUE)
+  for (f in names(instFiles)) { # e.g. list(`extdata/db.txt` = "x"): installed as <pkg>/extdata/db.txt
+    dir.create(dirname(file.path(p, "inst", f)), recursive = TRUE, showWarnings = FALSE)
+    writeLines(instFiles[[f]], file.path(p, "inst", f))
+  }
   writeLines(c(paste0("Package: ", name), paste0("Version: ", version), "Title: t", "Description: t.",
                "License: MIT", "Encoding: UTF-8", "NeedsCompilation: no",
                if (length(imports)) paste0("Imports: ", paste(imports, collapse = ", ")), extra),
@@ -760,6 +764,35 @@ test_that("hardlinkReadOnly: files are shared and read-only; an in-place write f
   expect_true(file.link(old, file.path(plainTo, "x.rdb")))
   expect_true(file.copy(empty, file.path(plainTo, "x.rdb"), overwrite = TRUE))
   expect_identical(file.size(c(old, file.path(plainTo, "x.rdb"))), c(0, 0))
+})
+
+test_that("hardlinkReadOnly copies the files a package ships in inst/; they stay writable in both libraries", {
+  skip_on_os("windows")
+  skipIfRoot()
+  from <- withr::local_tempdir()
+  tinyPkg(from, "tinyCloneInst", instFiles = list(`extdata/tiles.sqlite` = "db"))
+  srcDb <- file.path(from, "tinyCloneInst", "extdata", "tiles.sqlite")
+  modeBefore <- file.mode(srcDb)
+  to <- cloneWith(from, "tinyCloneInst", "hardlinkReadOnly")
+  toDb <- file.path(to, "tinyCloneInst", "extdata", "tiles.sqlite")
+
+  st <- statFiles(c(srcDb, toDb))
+  expect_false(identical(st$inode[1], st$inode[2])) # its own copy
+  expect_true(all(st$links == 1L))
+  expect_identical(file.mode(srcDb), modeBefore) # the source is not made read-only
+  expect_true(all(file.access(c(srcDb, toDb), 2) == 0))
+  ## a write (a database opening its -wal/-shm files, an update in place) touches one library only
+  writeLines("changed", toDb)
+  expect_identical(readLines(srcDb), "db")
+  writeLines("x", paste0(toDb, "-wal"))
+  expect_false(file.exists(paste0(srcDb, "-wal")))
+
+  ## the files R installed are still shared and read-only
+  rdb <- file.path(c(from, to), "tinyCloneInst", "R", "tinyCloneInst.rdb")
+  st <- statFiles(rdb)
+  expect_identical(st$inode[1], st$inode[2])
+  expect_false(any(file.access(rdb, 2) == 0))
+  expect_identical(versionIn(to, "tinyCloneInst"), "0.0.1")
 })
 
 test_that("hardlinkReadOnly through pakClonePackages: the clone loads and the source is still intact", {

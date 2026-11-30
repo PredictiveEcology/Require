@@ -89,8 +89,11 @@
 #'   resolved is preferred, then the highest.}
 #' \item{`cloneMethod`}{ Default: `"copy"`. How `cloneFrom` puts a package into the
 #'   destination library: `"copy"` copies every file. `"hardlinkReadOnly"` is
-#'   experimental: each file is hard-linked, not copied, after the write
-#'   permission is taken off the *source* file. Permissions belong to the file,
+#'   experimental: each file that R itself installed (R code, compiled code,
+#'   help, metadata) is hard-linked, not copied, after the write
+#'   permission is taken off the *source* file. Files the package ships in its
+#'   `inst/` folder (data files, databases) are copied as usual, because a
+#'   package may write into those. Permissions belong to the file,
 #'   not to a name for it, so the file is read-only in every library that shares it,
 #'   and writing into it in place (`file.copy(overwrite = TRUE)`, `writeBin()`,
 #'   `cat >`) is an error instead of silently emptying the file in all of them.
