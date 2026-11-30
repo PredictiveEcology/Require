@@ -515,17 +515,61 @@ test_that("substitutePackages resolves unquoted names, calls, and elements that 
 # VersionOnRepos helpers
 # ---------------------------------------------------------------------------
 test_that("getVersionOnRepos adds the repository version to each package", {
-  skip(paste("bug: R/Require2.R:994 uses `..apCachedCols`, but the definition of apCachedCols was",
-             "removed in #241, so getVersionOnRepos() -- reached by Require(upgrade = TRUE) at",
-             "R/Require2.R:453 -- stops with \"Variable 'apCachedCols' is not found in calling scope\""))
-  ap <- data.table::data.table(Package = c("a", "b"), Repository = "https://cloud.r-project.org/src/contrib",
-                               Version = c("1.2.3", "0.1.0"), Archs = NA, Depends = NA,
-                               Imports = NA, Suggests = NA, LinkingTo = NA)
-  local_mocked_bindings(available.packagesCached = function(...) ap, .package = "Require")
+  ## regression: #241 removed the `apCachedCols` constant that getVersionOnRepos() still uses
+  ap <- data.table::data.table(Package = c("a", "b", "ghPkg"),
+                               Repository = "https://cloud.r-project.org/src/contrib",
+                               Version = c("1.2.3", "0.1.0", "0.0.1"), Archs = NA, Depends = NA,
+                               Imports = NA, Suggests = NA, LinkingTo = NA, extraCol = "dropped")
+  desc <- file.path(withr::local_tempdir(), "DESCRIPTION")
+  writeLines(c("Package: ghPkg", "Version: 9.0.0"), desc)
+  local_mocked_bindings(available.packagesCached = function(...) data.table::copy(ap),
+                        dlGitHubFile = function(pkg, ...) pkg[, DESCFile := desc],
+                        .package = "Require")
   withr::local_envvar(R_REQUIRE_CACHE = withr::local_tempdir())
-  out <- Require:::getVersionOnRepos(toPkgDTFull(c("a", "b (>= 0.0.1)", "notOnCRAN")),
+  withr::local_options(Require.useMemoise = FALSE)
+
+  out <- Require:::getVersionOnRepos(toPkgDTFull(c("a", "b (>= 0.0.1)", "notOnCRAN", "acct/ghPkg@dev")),
                                      repos = "https://cloud.r-project.org", purge = FALSE)
-  expect_identical(out$VersionOnRepos, c("1.2.3", "0.1.0", NA))
+  data.table::setkeyv(out, "Package")
+  expect_identical(out[c("a", "b", "notOnCRAN")]$VersionOnRepos, c("1.2.3", "0.1.0", NA))
+  ## a GitHub package takes its version from its DESCRIPTION, not from the CRAN package of that name
+  expect_identical(out["ghPkg"]$VersionOnRepos, "9.0.0")
+  expect_null(out[["extraCol"]])
+  expect_identical(out["b"]$versionSpec, "0.0.1")
+})
+
+test_that("Require(upgrade = TRUE) marks a package for install when the repository has a newer version", {
+  ## the upgrade branch of Require(), with pak, the installed versions and the repository mocked
+  lib <- withr::local_tempdir()
+  toInstall <- NULL
+  local_mocked_bindings(
+    pakDepsToPkgDT = function(packages, ...) toPkgDTFull(packages),
+    installedVers = function(pkgDT, ...) {
+      pkgDT[, `:=`(Version = c("1.0.0", "2.0.0"), installed = TRUE, LibPath = lib,
+                   installedVersionOK = TRUE)]
+    },
+    available.packagesCached = function(...) {
+      data.table::data.table(Package = c("aaa", "bbb"), Repository = "https://cloud.r-project.org/src/contrib",
+                             Version = c("1.5.0", "2.0.0"), Archs = NA, Depends = NA, Imports = NA,
+                             Suggests = NA, LinkingTo = NA)
+    },
+    pakInstallFiltered = function(pkgDT, ...) {
+      toInstall <<- data.table::copy(pkgDT)
+      stop("stop before installing")
+    },
+    .package = "Require")
+  withr::local_options(Require.verbose = -2, Require.offlineMode = FALSE, Require.cloneFrom = FALSE)
+
+  expect_error(Require(c("aaa", "bbb"), upgrade = TRUE, require = FALSE, libPaths = lib, standAlone = TRUE),
+               "stop before installing")
+  ## aaa is installed at 1.0.0 and the repository has 1.5.0; bbb is current
+  expect_identical(toInstall$Package, c("aaa", "bbb"))
+  expect_identical(toInstall$VersionOnRepos, c("1.5.0", "2.0.0"))
+  expect_identical(toInstall$needInstall, c(Require:::.txtInstall, Require:::.txtDontInstall))
+  expect_identical(toInstall$versionSpec, c("1.5.0", NA))
+
+  ## without upgrade, nothing is out of date, so the installer is not reached
+  expect_no_error(Require(c("aaa", "bbb"), require = FALSE, libPaths = lib, standAlone = TRUE))
 })
 
 test_that("getGitHubVersionOnRepos reads Version and the real Package name from DESCRIPTION", {

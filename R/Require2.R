@@ -699,6 +699,8 @@ rbindlistRecursive <- function(ll) {
   ll
 }
 
+apCachedCols <- c("Package", "Repository", "Version", "Archs", "Depends", "Imports", "Suggests", "LinkingTo")
+
 urlForArchivedPkgs <- "https://packagemanager.posit.co/cran/"
 urlForPositPACKAGES <- file.path(urlForArchivedPkgs, "latest")
 # urlForArchivedPkgs <- "https://packagemanager.rstudio.com/cran/"
