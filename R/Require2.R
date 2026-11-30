@@ -143,13 +143,10 @@ utils::globalVariables(c(
 #'   and Bioconductor as built-in defaults regardless of this setting -- `repos`
 #'   can only *add* sources, it cannot prevent pak from also searching CRAN.
 #'   Use `pak::cache_clean()` to clear pak's download cache if needed.
-#' @param install_githubArgs Deprecated. Values passed here are merged with
-#'   `install.packagesArgs`, with the `install.packagesArgs` taking precedence
-#'   if conflicting.
-#' @param install.packagesArgs List of optional named arguments, passed to
-#'   `install.packages`. Default is only `--no-multi-arch`, meaning that only
-#'   the current architecture will be built and installed (e.g., 64 bit, not 32 bit,
-#'   in many cases).
+#' @param install_githubArgs Deprecated and ignored. Installs go through pak.
+#' @param install.packagesArgs Deprecated and ignored: installs go through
+#'   pak, which does not take `install.packages()` arguments. Must still be a
+#'   list with named elements if supplied.
 #' @param standAlone Logical. If `TRUE`, all packages will be installed to and
 #'   loaded from the `libPaths` only. NOTE: If `TRUE`, THIS WILL CHANGE THE
 #'   USER'S `.libPaths()`, similar to e.g., the `checkpoint` package. If

@@ -93,14 +93,11 @@ to create isolated, stand alone package installations, if used with
 \code{standAlone = FALSE} or will set (temporarily) \code{.libPaths()} to
 \verb{c(libPaths, tail(libPaths(), 1)} to keep base packages.}
 
-\item{install_githubArgs}{Deprecated. Values passed here are merged with
-\code{install.packagesArgs}, with the \code{install.packagesArgs} taking precedence
-if conflicting.}
+\item{install_githubArgs}{Deprecated and ignored. Installs go through pak.}
 
-\item{install.packagesArgs}{List of optional named arguments, passed to
-\code{install.packages}. Default is only \code{--no-multi-arch}, meaning that only
-the current architecture will be built and installed (e.g., 64 bit, not 32 bit,
-in many cases).}
+\item{install.packagesArgs}{Deprecated and ignored: installs go through
+pak, which does not take \code{install.packages()} arguments. Must still be a
+list with named elements if supplied.}
 
 \item{standAlone}{Logical. If \code{TRUE}, all packages will be installed to and
 loaded from the \code{libPaths} only. NOTE: If \code{TRUE}, THIS WILL CHANGE THE
