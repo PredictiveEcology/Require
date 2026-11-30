@@ -104,3 +104,21 @@ test_that("lessThanToAt leaves a GitHub ref alone when its version is not OK or 
   ## the GitHub ref whose version is not OK is not looked up at all
   expect_identical(asked, c("acct/ghOK@main", "aaa"))
 })
+
+# ---------------------------------------------------------------------------
+# cleanPkgs
+# ---------------------------------------------------------------------------
+test_that("cleanPkgs tidies the spacing of version specifications, also inside lists", {
+  expect_identical(Require:::cleanPkgs(c("a  (>=  1.0)", "b\n(==2)")), c("a (>= 1.0)", "b (== 2)"))
+
+  ## a plain list: each element is cleaned (this recursed without end)
+  expect_identical(Require:::cleanPkgs(list("a  (>=  1.0)", c("b\n(==2)", "c"))),
+                   list("a (>= 1.0)", c("b (== 2)", "c")))
+
+  ## a list of data.tables: the two package columns are cleaned
+  dts <- list(x = data.table::data.table(packageFullName = "a  (>=   1.0)", parentPackage = "p\t (== 1)"))
+  out <- Require:::cleanPkgs(dts)
+  expect_named(out, "x")
+  expect_identical(out$x$packageFullName, "a (>= 1.0)")
+  expect_identical(out$x$parentPackage, "p (== 1)")
+})
