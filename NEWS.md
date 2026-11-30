@@ -24,6 +24,11 @@
 
 ## Bug fixes
 
+* A GitHub package at `HEAD` (including `@main` and `@master`, which Require treats as `HEAD`) now has its `DESCRIPTION` read from the repository's default branch. It was read from `master` only, and `main` was never tried; GitHub happens to redirect `master` to the default branch, so this only showed when a repository also had a stale `master` branch.
+* The `main`-to-`master` fallback for GitHub downloads no longer builds a `.../repo//main/...` url, and a repository whose name starts with "main" (e.g. `mainstream`) is no longer treated as a `main` branch.
+* A failed GitHub download is now retried once, as intended, and reported as an error to the caller: `downloadRepo()` returns that error instead of trying to unzip a file that was never downloaded, and SpaDES.project's "Is the url misspelled or unavailable?" warning can now appear.
+* `getCRANrepos()` now returns every repository with the `"@CRAN@"` placeholder resolved, not just the CRAN mirror. `Require()` uses that value, so with RStudio's default `repos` and `CRAN_REPO` set, an r-universe in `options(repos)` (needed by `Require.noRemotes`) was dropped from the install.
+* A one-part version such as `pkg (>= 3)` no longer stops `Require()` with "invalid version specification" when the same package is also asked for at another version.
 * A truncated file in the GitHub download cache (under 100 bytes) no longer causes every cached `DESCRIPTION` file checked with it to be deleted; only the truncated file is removed and downloaded again (`rmEmptyFiles()`).
 * `checkPath(create = TRUE)` now returns a newly made folder in full form on Windows too (it gave the 8.3 short form, e.g. `RUNNER~1`, which did not match `normPath()` of the same folder); before, only macOS re-normalized after creating.
 * Of two strict maximum versions for one package, e.g. `pkg (<1.0)` and `pkg (<2.0)`, `trimRedundancies()` now keeps the lower one (`<1.0`); it kept the higher one, so a version the other request excluded could be installed.

@@ -1599,6 +1599,7 @@ trimRedundancies <- function(pkgInstall, repos = NULL, purge = NULL, libPaths = 
         verSpec <- pkgInstall$versionSpec[versionSpecNotNA]
         isHEAD <- verSpec %in% "HEAD"
         verSpec[isHEAD] <- "0.0.0"
+        verSpec <- sub("^([0-9]+)$", "\\1.0", verSpec) # package_version() needs two parts: "3" is "3.0"
         ord <- order(package_version(verSpec),
                      decreasing = TRUE, na.last = TRUE
         ) # can't use setorderv because data.table can't sort on package_version class

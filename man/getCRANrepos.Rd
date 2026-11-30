@@ -12,7 +12,8 @@ getCRANrepos(repos = NULL, ind)
 \item{ind}{an integer of which mirror to use in \code{chooseCRANmirror()}}
 }
 \value{
-The \code{repos} option as it is after the call: a named character vector of repository URLs, with a resolved CRAN mirror in place of the \code{"@CRAN@"} placeholder. Called partly for its side effect of setting that option.
+\code{repos} (by default the \code{repos} option), with a CRAN mirror in place of the \code{"@CRAN@"}
+placeholder and every other repository kept. Also sets the \code{repos} option the same way.
 }
 \description{
 This will get the current option in \code{getOption('repos')}, and if that is not

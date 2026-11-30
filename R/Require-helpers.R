@@ -249,14 +249,6 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
 
     if (!isTRUE(getOption("Require.offlineMode"))) {
       alreadyExists <- rmEmptyFiles(pkgDT$destFile)
-      if (any(alreadyExists)) {
-        fs <- file.size(pkgDT$destFile)
-        tooSmall <- fs < 100
-        if (any(tooSmall %in% TRUE)) {
-          unlink(pkgDT$destFile[which(tooSmall)])
-          alreadyExists <- tooSmall %in% FALSE
-        }
-      }
       if (any(!alreadyExists)) {
         # withCallingHandlers( # if offline
         pkgDT[which(repoLocation == .txtGitHub & alreadyExists %in% FALSE),
@@ -273,18 +265,9 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
       old <- grep("filepath|destFile", colnames(pkgDT), value = TRUE)[1]
       wh <- which(pkgDT$repoLocation == .txtGitHub)
       DESCFileVals <- pkgDT[[old]][wh]
-      if (identical("DESCRIPTION", filename)) {
-        cn <- "DESCFile"
-        # set(pkgDT, wh, "DESCFile", pkgDT[[old]][wh])
-      } else {
-        cn <- "filename"
-        # set(pkgDT, wh, "filename", pkgDT[[old]][wh])
-      }
-
     } else {
       wh <- NULL
       DESCFileVals <- pkgDT[["destFile"]]
-      cn <- "DESCFile"
     }
     set(pkgDT, wh, "DESCFile", DESCFileVals)
 
@@ -918,8 +901,9 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   out <- suppressWarnings(
     try(.downloadFileMasterMainAuth(url, destfile = zipFileName, need = "master"), silent = TRUE)
   )
-  if (is(out, "try-error")) {
-    return(out)
+  failed <- if (is(out, "try-error")) out else Find(function(x) is(x, "try-error"), out)
+  if (!is.null(failed)) {
+    return(failed)
   }
 
   out <- lapply(zipFileName, function(zfn) unzip(zfn, exdir = destDir)) # unzip it
@@ -1284,20 +1268,13 @@ masterMainHEAD <- function(url, need) {
   } else if (any(hasMasterMain) && need %in% "HEAD") {
     # need change
     br <- "HEAD"
-    url <- gsub(masterMainGrep, paste0("/", br, "\\1"), url)
+    url <- gsub(masterMainGrep, paste0("/", br, "\\2"), url)
   }
-  HEADgrepForGitBranch <- paste0("/", paste("HEAD", collapse = "|"), "(/|\\.)")
-  hasHEAD <- grepl(HEADgrepForGitBranch, url)
-  if (any(hasHEAD) && need %in% masterMain) {
-    br <- need
-    url <- gsub(HEADgrepForGitBranch, paste0("/", br, "\\1"), url)
-  }
-  if (any(hasHEAD) && need %in% "HEAD") {
-    br <- "HEAD"
-  }
+  # A HEAD url is left as is, whatever `need` is: GitHub serves HEAD as the default branch,
+  # whatever its name. (It was rewritten to `need`, i.e. master, and main was never tried.)
   if (any(hasMasterMain) && length(url) == 1) {
     newBr <- masterMain[hasMain + 1]
-    url[[2]] <- gsub(masterMainGrep, paste0("/", newBr, "\\1"), url)
+    url[[2]] <- gsub(masterMainGrep, paste0("/", newBr, "\\2"), url)
   }
   url
 }
@@ -1370,6 +1347,7 @@ masterMainHEAD <- function(url, need) {
       if (!is.null(urls[["FALSE"]])) {
         outNotMasterMain <-
           Map(URL = urls[["FALSE"]], MoreArgs = list(df = destfile), function(URL, df) {
+            lastErr <- "download failed"
             for (tryNum in 1:2) {
               if (!isTRUE(getOption("Require.offlineMode"))) {
 
@@ -1382,6 +1360,7 @@ masterMainHEAD <- function(url, need) {
                     error = function(e) {
                       if (is.null(token))
                         e$message <- stripGHP(ghp, e$message)
+                      lastErr <<- e$message
                       if (tryNum > 1)
                         messageVerbose(e$message, verbose = verbose)
                     })
@@ -1405,6 +1384,8 @@ masterMainHEAD <- function(url, need) {
                   URL <- stripGHP(ghp, URL) # this seems to be one of the causes of failures -- the GHP sometimes fails
               }
             }
+            # a try-error, like the master/main branch below, so that the retry and callers see it
+            if (!file.exists(df)) return(invisible(structure(lastErr, class = "try-error")))
             return(invisible())
           })
         if (is.null(token)) # Map names its result by URL, which holds the GITHUB_PAT
@@ -1439,7 +1420,8 @@ masterMainHEAD <- function(url, need) {
           }
         }
       }
-      ret <- c(outNotMasterMain, outMasterMain)
+      # c() would drop the "try-error" class of a failed master/main download
+      ret <- c(outNotMasterMain, if (is(outMasterMain, "try-error")) list(outMasterMain) else as.list(outMasterMain))
       if (!any(unlist(lapply(ret, is, "try-error")))) {
         break
       }
@@ -1482,7 +1464,7 @@ messageGithubPAT <- function(ghp, verbose = verbose, verboseLevel = 0) {
 }
 
 masterMain <- c("main", "master")
-masterMainGrep <- paste0("/", paste(masterMain, collapse = "|"), "(/|\\.)")
+masterMainGrep <- paste0("/(", paste(masterMain, collapse = "|"), ")(/|\\.)") # \\2 is the delimiter
 masterGrep <- paste0("/", "master", "(/|\\.)")
 mainGrep <- paste0("/", "main", "(/|\\.)")
 
