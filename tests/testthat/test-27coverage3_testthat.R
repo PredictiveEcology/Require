@@ -377,7 +377,7 @@ test_that("pkgDepDBFilename lives in Require's bookkeeping dir", {
   withr::local_envvar(R_REQUIRE_CACHE = cache)
   expect_identical(Require:::pkgDepDBFilename(),
                    file.path(Require:::.requirePkgInfoDir(), "pkgDepDB.rds"))
-  expect_true(startsWith(Require:::pkgDepDBFilename(), normalizePath(cache)))
+  expect_true(startsWith(Require:::pkgDepDBFilename(), normPath(cache)))
 })
 
 test_that("packageFullName builds 'pkg (ineq ver)' or 'acct/pkg@sha' from snapshot columns", {
