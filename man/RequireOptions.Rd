@@ -97,6 +97,28 @@ development (GitHub) build. A
 copy is used when its version meets the user's requirement and those of
 every package pak plans to install; of several copies, the version pak
 resolved is preferred, then the highest.}
+\item{\code{cloneMethod}}{ Default: \code{"copy"}. How \code{cloneFrom} puts a package into the
+destination library: \code{"copy"} copies every file. \code{"hardlinkReadOnly"} is
+experimental: each file that R itself installed (R code, compiled code,
+help, metadata) is hard-linked, not copied, after the write
+permission is taken off the \emph{source} file. Files the package ships in its
+\verb{inst/} folder (data files, databases) are copied as usual, because a
+package may write into those. Permissions belong to the file,
+not to a name for it, so the file is read-only in every library that shares it,
+and writing into it in place (\code{file.copy(overwrite = TRUE)}, \code{writeBin()},
+\verb{cat >}) is an error instead of silently emptying the file in all of them.
+Replacing a file or folder by renaming one over it, as R's installer and
+\code{Require} do, needs only a writable folder and still works, as do
+\code{remove.packages()} and \code{unlink()}. \strong{This mode changes the source library:
+its package files become read-only, so any tool that edits an installed
+package's files in place (a package that writes into its own folder at run
+time, a manual edit) now fails there and in every clone.} Installing a
+newer version into either library gives that library its own new files; the
+other keeps the old ones. Space is saved and cloning is faster, but nothing
+is shared across file systems or on Windows, where a package is copied; a
+package that cannot be chmodded or linked (a symlink in it, a source you do
+not own) is copied too, never left half-linked. Also set by the environment
+variable \code{R_REQUIRE_CLONE_METHOD}.}
 \item{\code{downloadTimeout}}{Default: \code{300L} (seconds). Used as the floor for
 \code{options("timeout")} while \code{Require} itself downloads a file from GitHub
 (\code{\link[=.downloadFileMasterMainAuth]{.downloadFileMasterMainAuth()}}). R's stock 60-second timeout is too
