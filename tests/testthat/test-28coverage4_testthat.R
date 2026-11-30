@@ -395,3 +395,564 @@ test_that(".downloadFileMasterMainAuth with a GITHUB_PAT puts it in the url but 
   expect_false(file.exists(file.path(d, "f3")))
   expect_no_match(c(mess, names(out)), "ghp_SECRET")
 })
+
+## An httr response, as much of one as Require reads.
+fakeResponse <- function(url, body, status = 200L) {
+  structure(list(url = url, status_code = status,
+                 headers = structure(list(`content-type` = "text/plain; charset=utf-8"),
+                                     class = c("insensitive", "list")),
+                 content = charToRaw(body)), class = "response")
+}
+
+test_that(".downloadFileMasterMainAuth with a token goes through GETWauthThenNonAuth", {
+  skip_if_not_installed("httr")
+  localNoGitHubAccess()
+  asked <- character()
+  local_mocked_bindings(
+    getGitCredsToken = function() "token abc",
+    GETWauthThenNonAuth = function(url, token, ...) {
+      asked <<- c(asked, url)
+      expect_identical(token, "token abc")
+      if (grepl("/main/|/dev/", url)) fakeResponse(url, "the file") else fakeResponse(url, "404: Not Found", 404L)
+    },
+    download.file = function(...) stop("download.file should not be used with a token"),
+    .package = "Require")
+  d <- withr::local_tempdir()
+
+  ## master is a 404, so main is used
+  out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION",
+                                               file.path(d, "new", "f1"), need = "master")
+  expect_length(asked, 2)
+  expect_match(asked[2], "acct/repo/+main/DESCRIPTION")
+  expect_identical(names(out), asked[2])
+  expect_identical(readLines(file.path(d, "new", "f1"), warn = FALSE), "the file")
+
+  ## any other branch: one request
+  asked <- character()
+  out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION",
+                                               file.path(d, "f2"), need = "master")
+  expect_identical(asked, "https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION")
+  expect_identical(readLines(file.path(d, "f2"), warn = FALSE), "the file")
+
+  ## a 404 on another branch is written as GitHub sent it; the callers look for it
+  out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
+                                               file.path(d, "f3"), need = "master")
+  expect_identical(readLines(file.path(d, "f3"), warn = FALSE), "404: Not Found")
+
+  ## one url at a time, unless they are the master and main of one file
+  expect_error(Require:::.downloadFileMasterMainAuth(c("https://x/a/b/dev/D", "https://x/a/c/dev/D"),
+                                                     file.path(d, "f4")), "not vectorized")
+
+  ## no connection: nothing written, no error
+  local_mocked_bindings(GETWauthThenNonAuth = function(...) stop("Could not resolve host: github.com"),
+                        .package = "Require")
+  capture.output(type = "message",
+    out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION",
+                                          file.path(d, "f5"), need = "master"))
+  expect_false(file.exists(file.path(d, "f5")))
+})
+
+test_that("GETWauthThenNonAuth sends the token, and tries without it on bad credentials or a 404", {
+  skip_if_not_installed("httr")
+  calls <- list()
+  answers <- list()
+  local_mocked_bindings(
+    GET = function(url, config = list(), ...) {
+      calls[[length(calls) + 1]] <<- config
+      answers[[length(calls)]]
+    },
+    .package = "httr")
+  hasAuth <- function() vapply(calls, function(x) "Authorization" %in% names(x$headers), logical(1))
+  u <- "https://api.github.com/repos/acct/repo"
+
+  answers <- list(fakeResponse(u, "ok"))
+  out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = -2)
+  expect_identical(rawToChar(out$content), "ok")
+  expect_identical(hasAuth(), TRUE)
+  expect_identical(calls[[1]]$headers[["Authorization"]], "token abc")
+
+  ## no token: one plain request
+  calls <- list()
+  out <- Require:::GETWauthThenNonAuth(u, NULL, verbose = -2)
+  expect_identical(hasAuth(), FALSE)
+
+  ## a 404 with the token: again without
+  calls <- list()
+  answers <- list(fakeResponse(u, "Not Found", 404L), fakeResponse(u, "public"))
+  out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = -2)
+  expect_identical(hasAuth(), c(TRUE, FALSE))
+  expect_identical(rawToChar(out$content), "public")
+
+  ## an expired token: says so, and tries without
+  calls <- list()
+  answers <- list(fakeResponse(u, '{"message":"Bad credentials"}', 401L), fakeResponse(u, "public"))
+  expect_message(out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = 1),
+                 "Git credentials do not work for this url")
+  expect_identical(hasAuth(), c(TRUE, FALSE))
+  expect_identical(rawToChar(out$content), "public")
+})
+
+## What api.github.com/repos/<acct>/<repo>/git/refs sends, for branches given as c(name = sha).
+fakeGitRefs <- function(branches) {
+  paste0("[", paste0(
+    '{"ref":"refs/heads/', names(branches), '","node_id":"x",',
+    '"url":"https://api.github.com/repos/acct/repo/git/refs/heads/', names(branches), '",',
+    '"object":{"sha":"', branches, '","type":"commit",',
+    '"url":"https://api.github.com/repos/acct/repo/git/commits/', branches, '"}}', collapse = ","), "]")
+}
+
+test_that("getSHAfromGitHub reads the commit of a branch from the repository's git refs", {
+  localNoGitHubAccess()
+  shaMain <- strrep("a", 40)
+  shaDev <- strrep("b", 40)
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "repos/acct/repo/git/refs" = fakeGitRefs(c(main = shaMain, development = shaDev)),
+      "repos/acct/old/git/refs" = fakeGitRefs(c(master = shaDev)),
+      "repos/acct/private/git/refs" = '{"message":"Not Found","documentation_url":"x"}')),
+    .package = "Require")
+  f <- Require:::getSHAfromGitHub
+
+  expect_identical(f("acct", "repo", "development"), shaDev)
+  expect_identical(seen$urls, "https://api.github.com/repos/acct/repo/git/refs?per_page=100&page=1")
+  ## the list of refs is kept for a minute: no second download
+  expect_identical(f("acct", "repo", "main"), shaMain)
+  expect_length(seen$urls, 1)
+  ## master, main and HEAD all mean whichever of master and main the repository has
+  expect_identical(f("acct", "repo", "master"), shaMain)
+  expect_identical(f("acct", "repo", "HEAD"), shaMain)
+  expect_identical(f("acct", "old", "main"), shaDev)
+  ## a commit is its own answer
+  expect_identical(f("acct", "repo", shaDev), shaDev)
+  expect_length(seen$urls, 2)
+
+  ## a branch that is not in the cached list: the list is fetched again before giving up
+  seen$urls <- character()
+  expect_error(f("acct", "repo", "nobranch"), "Can't find acct/repo@nobranch")
+  expect_length(seen$urls, 1)
+
+  ## a repository that is private or does not exist; the "Not Found" answer is not kept
+  expect_error(f("acct", "private", "dev"), "does it need authentication")
+  expect_false(file.exists(file.path(Require:::RequireGitHubCacheDir(), "listOfRepos_acct@private")))
+  local_mocked_bindings(getGitCredsToken = function() "token abc",
+                        GETWauthThenNonAuth = function(url, ...) fakeResponse(url, '{"message":"Not Found"}', 404L),
+                        .package = "Require")
+  skip_if_not_installed("httr")
+  expect_error(f("acct", "private", "dev"), "Did you spell.+acct/private@dev")
+})
+
+test_that("getSHAfromGitHubMemoise asks GitHub once, and reads its saved answers when offline", {
+  localNoGitHubAccess()
+  shaDev <- strrep("b", 40)
+  n <- 0
+  local_mocked_bindings(getSHAfromGitHub = function(acct, repo, br, verbose) {
+    n <<- n + 1
+    paste0(substr(shaDev, 1, 39), n)
+  }, .package = "Require")
+  Require:::envPkgDepGitHubSHACreate()
+  withr::defer(Require:::envPkgDepGitHubSHACreate())
+  f <- Require:::getSHAfromGitHubMemoise
+
+  withr::local_options(Require.useMemoise = TRUE)
+  first <- f(repo = "repo", acct = "acct", br = "development", verbose = -2)
+  expect_identical(f(repo = "repo", acct = "acct", br = "development", verbose = -2), first)
+  expect_identical(n, 1)
+  ## another branch is another question
+  other <- f(repo = "repo", acct = "acct", br = "main", verbose = -2)
+  expect_false(identical(other, first))
+  expect_identical(n, 2)
+
+  ## the answers are also on disk ...
+  fn <- Require:::getSHAFromGitHubDBFilename()
+  expect_true(file.exists(fn))
+  expect_length(readRDS(fn), 2)
+  ## ... and are read from there in a new session that is offline
+  Require:::envPkgDepGitHubSHACreate()
+  withr::local_options(Require.offlineMode = TRUE)
+  expect_identical(f(repo = "repo", acct = "acct", br = "development", verbose = -2), first)
+  expect_identical(n, 2)
+
+  ## without memoising, every call asks
+  withr::local_options(Require.useMemoise = FALSE, Require.offlineMode = FALSE)
+  f(repo = "repo", acct = "acct", br = "development", verbose = -2)
+  f(repo = "repo", acct = "acct", br = "development", verbose = -2)
+  expect_identical(n, 4)
+})
+
+test_that(".downloadFileMasterMainAuthWithHandlers stops, with suggestions, when the repository is not there", {
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(seen = seen, list(
+      "acct/ok/dev/DESCRIPTION" = fakeDESCRIPTION("ok", "1.0"),
+      "acct/typo/dev/DESCRIPTION" = "404: Not Found",
+      "users/acct/repos" = paste0('  "git_url": "git://github.com/acct/typoo.git",\n',
+                                  '  "git_url": "git://github.com/acct/other.git",\n'))),
+    .package = "Require")
+  f <- Require:::.downloadFileMasterMainAuthWithHandlers
+  d <- withr::local_tempdir()
+  rawUrl <- function(repo) paste0("https://raw.githubusercontent.com/acct/", repo, "/dev/DESCRIPTION")
+
+  dest <- file.path(d, "ok")
+  expect_identical(f("acct", "ok", "dev", "acct/ok@dev", "DESCRIPTION", rawUrl("ok"), dest, verbose = -2), dest)
+  expect_true(file.exists(dest))
+
+  ## GitHub answered 404: repositories of that account with a similar name are offered
+  expect_warning(
+    expect_error(f("acct", "typo", "dev", "acct/typo@dev", "DESCRIPTION", rawUrl("typo"),
+                   file.path(d, "typo"), verbose = -2),
+                 "does not seem to exist: \nacct/typo@dev\n.+Did you mean one of:\nacct/typoo$"),
+    "There is no github token")
+  expect_identical(Require:::offerGitHubSuggestions("acct", "typo"), "acct/typoo")
+  ## no suggestions for a commit
+  sha <- strrep("c", 40)
+  err <- tryCatch(suppressWarnings(f("acct", "typo", sha, "acct/typo@sha", "DESCRIPTION", rawUrl("typo"),
+                                     file.path(d, "typo2"), verbose = -2)),
+                  error = function(e) conditionMessage(e))
+  expect_match(err, "does not seem to exist")
+  expect_no_match(err, "Did you mean")
+
+  ## nothing came back at all
+  expect_error(f("acct", "gone", "dev", "acct/gone@dev", "DESCRIPTION", rawUrl("gone"),
+                 file.path(d, "gone"), verbose = -2),
+               "does not seem to exist: \nacct/gone@dev")
+})
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+test_that("stopOnGitRefsFails stops on a GitHub answer that is not a list of refs", {
+  f <- Require:::stopOnGitRefsFails
+  tf <- withr::local_tempfile()
+
+  ## a normal answer passes
+  expect_null(f(c('{"ref":"refs/heads/main"}', "more"), TRUE, tf, "acct", "repo", "main"))
+
+  ## no token: the repository may be private; the cached answer is removed
+  local_mocked_bindings(getGitCredsToken = function() NULL, .package = "Require")
+  writeLines("404: Not Found", tf)
+  expect_error(f("404: Not Found", TRUE, tf, "acct", "repo", "main"),
+               paste0(Require:::.txtGitHubMissingToken, "\n", Require:::.txtDidYouSpell), fixed = TRUE)
+  expect_false(file.exists(tf))
+
+  ## with a token it is more likely a spelling mistake
+  local_mocked_bindings(getGitCredsToken = function() "token abc", .package = "Require")
+  expect_error(f("cannot open URL 'x'", FALSE, tf, "acct", "repo", "main"),
+               paste0(Require:::.txtDidYouSpell, " (acct/repo@main)"), fixed = TRUE)
+  expect_error(f("", FALSE, tf, "acct", "repo", NULL), "correctly? (acct/repo)", fixed = TRUE)
+  expect_error(f("HTTP status was '403 Forbidden'", FALSE, tf, "acct", "repo", NULL),
+               "correctly? (acct/repo)", fixed = TRUE)
+  ## anything else is passed on as it came
+  expect_error(f('{"message":"Bad credentials"}', FALSE, tf, "acct", "repo", NULL), "Bad credentials")
+})
+
+test_that("readLinesWithHandlers reads a file quietly and treats a 404 page as empty", {
+  f <- Require:::readLinesWithHandlers
+  d <- withr::local_tempdir()
+
+  noEOL <- file.path(d, "noEOL")
+  cat("a\nb", file = noEOL)
+  expect_no_warning(out <- f(noEOL))
+  expect_identical(out, c("a", "b"))
+
+  notFound <- file.path(d, "notFound")
+  writeLines("404: Not Found", notFound)
+  expect_identical(f(notFound), character())
+
+  ## more than one string is taken to be the lines themselves
+  expect_identical(f(c("x", "y")), c("x", "y"))
+
+  ## a file that is not there: a warning, and no lines
+  expect_warning(out <- f(file.path(d, "missing")), "cannot open the connection")
+  expect_identical(out, character())
+})
+
+test_that("stripGitHubToRepos turns GitHub refs into package names, keeping version requirements", {
+  f <- Require:::stripGitHubToRepos
+  pkgs <- c("acct/pkgA@main (>= 1.0)", "b", "acct/pkgC")
+  expect_message(out <- f(pkgs, verbose = 1),
+                 "resolving from repos instead of GitHub:\n  acct/pkgA@main \\(>= 1.0\\) -> pkgA \\(>= 1.0\\)\n  acct/pkgC -> pkgC")
+  expect_identical(out, c("pkgA (>= 1.0)", "b", "pkgC"))
+  expect_no_message(expect_identical(f(pkgs, verbose = 0), out))
+  ## nothing to do
+  expect_identical(f(c("a", "b (>= 1.0)"), verbose = 1), c("a", "b (>= 1.0)"))
+  expect_identical(f(character(), verbose = 1), character())
+})
+
+test_that("setNcpus sets Ncpus only when it is not set", {
+  withr::local_options(Ncpus = NULL)
+  old <- Require:::setNcpus()
+  expect_identical(old, list(Ncpus = NULL))
+  expect_true(getOption("Ncpus") >= 1 && getOption("Ncpus") <= 8)
+
+  options(Ncpus = 3)
+  expect_null(Require:::setNcpus())
+  expect_identical(getOption("Ncpus"), 3)
+})
+
+test_that("clearErrorReadRDSFile removes the packages whose metadata cannot be read", {
+  lib <- withr::local_tempdir()
+  for (p in c("good", "bad")) dir.create(file.path(lib, p, "Meta"), recursive = TRUE)
+  dir.create(file.path(lib, "_cache"))
+  saveRDS(list(DESCRIPTION = c(Package = "good")), file.path(lib, "good", "Meta", "package.rds"))
+  writeLines("not an rds file", file.path(lib, "bad", "Meta", "package.rds"))
+  f <- Require:::clearErrorReadRDSFile
+
+  ## only when installed.packages() reported a readRDS error
+  f(character(), lib)
+  f("some other message", lib)
+  expect_identical(sort(dir(lib)), c("_cache", "bad", "good"))
+
+  printed <- capture.output(f(c("x", "Error in readRDS(file) : unknown input format"), lib))
+  expect_match(printed, "bad", all = FALSE)
+  expect_identical(sort(dir(lib)), c("_cache", "good"))
+})
+
+test_that("checkPath(create = FALSE) stops on a path that does not exist", {
+  d <- withr::local_tempdir()
+  expect_error(checkPath(file.path(d, "nope"), create = FALSE), "does not exist")
+  expect_false(dir.exists(file.path(d, "nope")))
+  expect_error(checkPath(NA_character_, create = FALSE), "cannot be NA")
+
+  ## an existing folder comes back normalized; an existing file is said to be one
+  expect_identical(checkPath(d, create = FALSE), normPath(d))
+  f <- file.path(d, "aFile")
+  writeLines("x", f)
+  withr::local_options(Require.verbose = 0)
+  expect_message(out <- checkPath(f, create = FALSE), "existing file")
+  expect_identical(out, normPath(f))
+
+  ## create = TRUE makes the missing ones
+  out <- checkPath(c(d, file.path(d, "new1", "new2")), create = TRUE)
+  expect_true(dir.exists(file.path(d, "new1", "new2")))
+  expect_identical(out, normPath(c(d, file.path(d, "new1", "new2"))))
+})
+
+test_that("pkgDep passes `dependencies` on as `which`, and has nothing to ask pak for base packages", {
+  got <- NULL
+  local_mocked_bindings(pakPkgDep = function(packages, which, ...) {
+    message("a message from pak")
+    got <<- list(packages = packages, which = which)
+    list(aaa = "bbb")
+  }, .package = "Require")
+
+  ## verbose < 1 silences pak
+  expect_no_message(out <- pkgDep("aaa", dependencies = NA, verbose = 0))
+  expect_identical(out, list(aaa = "bbb"))
+  expect_identical(got$packages, "aaa")
+  expect_false("Suggests" %in% unlist(got$which))
+
+  expect_message(pkgDep(c("aaa", "stats"), dependencies = TRUE, verbose = 2), "a message from pak")
+  expect_identical(got$packages, "aaa")
+  expect_true("Suggests" %in% got$which[[1]])
+
+  ## only base packages: pak is not called
+  got <- NULL
+  out <- pkgDep(c("stats", "utils"), verbose = -2)
+  expect_null(got)
+  expect_identical(NROW(out), 0L)
+})
+
+test_that("getCRANrepos resolves the @CRAN@ placeholder and keeps the other repositories", {
+  withr::local_envvar(CRAN_REPO = NA)
+  withr::local_options(repos = c(CRAN = "@CRAN@", PE = "https://pe.r-universe.dev"))
+
+  ## interactive: the user picks a mirror
+  local_mocked_bindings(
+    isInteractive = function() TRUE,
+    chooseCRANmirror2 = function(...) {
+      r <- getOption("repos")
+      r[["CRAN"]] <- "https://chosen.example"
+      options(repos = r)
+    }, .package = "Require")
+  out <- getCRANrepos()
+  expect_identical(out[["CRAN"]], "https://chosen.example")
+  expect_identical(getOption("repos"), c(CRAN = "https://chosen.example", PE = "https://pe.r-universe.dev"))
+
+  ## not interactive: there must be a mirror number
+  local_mocked_bindings(
+    isInteractive = function() FALSE,
+    chooseCRANmirror = function(ind, ...) options(repos = c(CRAN = paste0("https://mirror", ind, ".example"))),
+    .package = "Require")
+  options(repos = c(CRAN = "@CRAN@"))
+  expect_error(getCRANrepos(), "Please set a CRAN mirror")
+  expect_identical(getCRANrepos(ind = 2)[["CRAN"]], "https://mirror2.example")
+  expect_identical(getOption("repos"), c(CRAN = "https://mirror2.example"))
+
+  ## an empty choice: warn and take the first mirror
+  n <- 0
+  local_mocked_bindings(chooseCRANmirror = function(ind, ...) {
+    n <<- n + 1
+    options(repos = c(CRAN = if (n == 1) "" else "https://first.example"))
+  }, .package = "Require")
+  options(repos = c(CRAN = "@CRAN@"))
+  expect_warning(out <- getCRANrepos(ind = 2), "Please choose a valid CRAN repo")
+  expect_identical(out[["CRAN"]], "https://first.example")
+
+  ## a repository listed twice is kept once in the option, under its first name
+  options(repos = c(CRAN = "https://a.example", A2 = "https://a.example", B = "https://b.example"))
+  getCRANrepos()
+  expect_identical(getOption("repos"), c(CRAN = "https://a.example", B = "https://b.example"))
+})
+
+test_that("chooseCRANmirror2 passes its arguments to chooseCRANmirror", {
+  withr::local_options(repos = c(CRAN = "@CRAN@"))
+  local_mocked_bindings(
+    chooseCRANmirror = function(ind, ...) options(repos = c(CRAN = paste0("https://mirror", ind, ".example"))),
+    .package = "Require")
+  Require:::chooseCRANmirror2(ind = 3)
+  expect_identical(getOption("repos"), c(CRAN = "https://mirror3.example"))
+})
+
+# ---------------------------------------------------------------------------
+# Installed packages: fake libraries
+# ---------------------------------------------------------------------------
+## A library that installed.packages() reads as holding `pkgs`, given as c(name = "version").
+fakeLibrary <- function(pkgs, envir = parent.frame()) {
+  lib <- withr::local_tempdir(.local_envir = envir)
+  for (p in names(pkgs)) {
+    dir.create(file.path(lib, p, "Meta"), recursive = TRUE)
+    desc <- c(Package = p, Version = pkgs[[p]], Built = "R 4.5.0; ; 2026-01-01 00:00:00 UTC; unix")
+    write.dcf(as.list(desc), file.path(lib, p, "DESCRIPTION"))
+    saveRDS(list(DESCRIPTION = desc), file.path(lib, p, "Meta", "package.rds"))
+  }
+  lib
+}
+
+test_that("dealWithStandAlone treats packages installed outside libPaths as not installed", {
+  dt <- toPkgDTFull(c("a", "b", "c", "stats"))
+  dt[, `:=`(LibPath = c("/lib/one", "/lib/two", NA, "/lib/base"), Version = c("1.0", "2.0", NA, "4.0"),
+            installed = c(TRUE, TRUE, FALSE, TRUE))]
+
+  out <- Require:::dealWithStandAlone(data.table::copy(dt), libPaths = "/lib/one", standAlone = TRUE)
+  data.table::setkeyv(out, "Package")
+  expect_identical(out$Package, c("a", "b", "c", "stats"))
+  ## b is in a library that is not in use; a base package may be anywhere
+  expect_identical(out$installed, c(TRUE, FALSE, FALSE, TRUE))
+  expect_identical(out$LibPath, c("/lib/one", NA, NA, "/lib/base"))
+  expect_identical(out$Version, c("1.0", NA, NA, "4.0"))
+  expect_null(out[["notInLibPaths1"]])
+
+  ## all in libPaths, or not standAlone: nothing changes
+  out <- Require:::dealWithStandAlone(data.table::copy(dt), c("/lib/one", "/lib/two"), TRUE)
+  expect_identical(out[order(Package)]$installed, dt$installed)
+  expect_identical(Require:::dealWithStandAlone(data.table::copy(dt), "/lib/one", FALSE), dt)
+})
+
+test_that("getVersionOnRepos keeps one row for a GitHub package that two repositories also have", {
+  ap <- data.table::data.table(
+    Package = c("ghPkg", "ghPkg", "a"),
+    Repository = c("https://cloud.r-project.org/src/contrib", "https://other.r-universe.dev/src/contrib",
+                   "https://cloud.r-project.org/src/contrib"),
+    Version = c("1.0.0", "3.0.0", "0.1"), Archs = NA, Depends = NA, Imports = NA, Suggests = NA,
+    LinkingTo = NA)
+  local_mocked_bindings(
+    available.packagesCached = function(...) data.table::copy(ap),
+    getGitHubVersionOnRepos = function(pkgGitHub) pkgGitHub[, VersionOnRepos := "9.0.0"],
+    .package = "Require")
+  withr::local_envvar(R_REQUIRE_CACHE = withr::local_tempdir())
+  repos <- c("https://cloud.r-project.org", "https://other.r-universe.dev")
+  f <- function(pkgs) {
+    out <- Require:::getVersionOnRepos(Require:::checkHEAD(toPkgDTFull(pkgs)), repos = repos, purge = FALSE)
+    data.table::setkeyv(out, "Package")
+    out
+  }
+
+  ## the version comes from GitHub, whatever the repositories have
+  for (pkgs in list("acct/ghPkg@dev (>= 2.0.0)", "acct/ghPkg@dev (HEAD)", "acct/ghPkg@dev")) {
+    out <- f(pkgs)
+    expect_identical(out$Package, "ghPkg")
+    expect_identical(out$VersionOnRepos, "9.0.0")
+    expect_null(out[["VersionOK"]])
+  }
+  out <- f(c("acct/ghPkg@dev (>= 5.0.0)", "a"))
+  expect_identical(out$Package, c("a", "ghPkg"))
+  expect_identical(out$VersionOnRepos, c("0.1", "9.0.0"))
+})
+
+test_that("updatePackages leaves packages installed from a GitHub commit alone when it cannot ask", {
+  skip_if(interactive())
+  sha <- strrep("a1b2c3d4e5", 4)
+  ip <- data.table::data.table(
+    Package = c("cranPkg", "ghBranch", "ghSha", "ghSub"),
+    GithubRepo = c(NA, "ghBranch", "ghSha", "ghSub"), GithubUsername = c(NA, "acct", "acct", "acct"),
+    GithubRef = c(NA, "development", sha, sha), GithubSubFolder = c(NA, NA, "", "sub"))
+  installed <- NULL
+  local_mocked_bindings(
+    doInstalledPackages = function(...) data.table::copy(ip),
+    Install = function(packages, ...) {
+      installed <<- packages
+      invisible(NULL)
+    }, .package = "Require")
+
+  mess <- capture_messages(updatePackages(libPaths = withr::local_tempdir(), verbose = -2))
+  expect_match(mess[1], "installed with an exact hash from github")
+  expect_match(mess[2], paste0("acct/ghSha@", sha), fixed = TRUE)
+  expect_match(mess[2], paste0("acct/ghSub/sub@", sha), fixed = TRUE)
+  expect_match(mess[3], "Not updating these packages")
+  expect_identical(installed, c("cranPkg (HEAD)", "acct/ghBranch@development (HEAD)"))
+})
+
+test_that("Require loads a requested package that pak left out but that is installed and good enough", {
+  lib <- fakeLibrary(c(aaa = "1.0.0", fakeDevPkg = "1.1.5.9064", fakeLow = "0.1.0", fakeAny = "0.0.1"))
+  local_mocked_bindings(
+    ## pak's answer has only `aaa`
+    pakDepsToPkgDT = function(packages, ...) toPkgDTFull("aaa"),
+    pakInstallFiltered = function(...) stop("nothing should be installed"),
+    .package = "Require")
+  withr::local_options(Require.cloneFrom = FALSE, Require.offlineMode = FALSE)
+  pkgs <- c("aaa", "fakeDevPkg (>= 1.1.5.9000)", "fakeGone (>= 1.0)", "fakeLow (>= 5.0)", "fakeAny")
+
+  mess <- capture_messages(
+    out <- Require(pkgs, require = FALSE, libPaths = lib, standAlone = TRUE, verbose = 1,
+                   returnDetails = TRUE))
+  expect_match(mess, "recovering 2 package\\(s\\) absent from dep tree.+: fakeDevPkg, fakeAny", all = FALSE)
+  ## not installed, or installed but too old
+  expect_match(mess, "absent from dep tree and not loadable.+: fakeGone, fakeLow", all = FALSE)
+
+  expect_named(out, pkgs)
+  details <- attr(out, "Require")
+  expect_identical(details$Package, c("aaa", "fakeDevPkg", "fakeAny"))
+  expect_identical(details$Version, c("1.0.0", "1.1.5.9064", "0.0.1"))
+  expect_identical(details$needInstall, rep(Require:::.txtDontInstall, 3))
+  ## in the order asked for, after what pak returned
+  expect_identical(details$loadOrder, 1:3)
+
+  ## quiet about it at verbose = 0
+  expect_no_message(Require(pkgs, require = FALSE, libPaths = lib, standAlone = TRUE, verbose = 0))
+})
+
+test_that("pakDepsToPkgDT keeps a package whose installed version meets a requirement pak's version does not", {
+  skip_if_not_installed("pak")
+  lib <- fakeLibrary(c(fakeDevPkg = "1.1.5.9064"))
+  ## pak resolves everything at 1.0.0
+  local_mocked_bindings(
+    pakDepsResolve = function(pkgs, ...) {
+      data.table::data.table(ref = pkgs, package = pkgs, version = "1.0.0", type = "standard",
+                             deps = list(NULL))
+    },
+    pinInstalledForPak = function(pkgsForPak, ...) pkgsForPak,
+    .package = "Require")
+  withr::local_options(Require.cloneFrom = FALSE, Require.offlineMode = FALSE)
+  ## pakDepsToPkgDT records its solve in pakEnv(): put back what was there
+  pe <- Require:::pakEnv()
+  saved <- mget(c("pakResolvedVersionMap", "pakDepGraph", "pakRefPkgMap"), envir = pe,
+                ifnotfound = list(NULL))
+  withr::defer(for (nm in names(saved)) {
+    if (is.null(saved[[nm]])) suppressWarnings(rm(list = nm, envir = pe)) else assign(nm, saved[[nm]], envir = pe)
+  })
+  f <- function(pkgs) {
+    Require:::pakDepsToPkgDT(pkgs, which = c("Depends", "Imports", "LinkingTo"), libPaths = lib,
+                             standAlone = TRUE, verbose = -2)
+  }
+
+  ## the development version that is installed is newer than what pak found
+  expect_no_warning(out <- f(c("fakeDevPkg (>= 1.1.5.9000)", "fakeOther")))
+  expect_identical(out$packageFullName, c("fakeDevPkg (>= 1.1.5.9000)", "fakeOther"))
+
+  ## neither pak's version nor the installed one (or none installed) is enough: warn and drop
+  expect_warning(out <- f(c("fakeDevPkg (>= 2.0.0)", "fakeOther (> 3.0)", "fakeThird (>= 0.5)")),
+                 "fakeDevPkg \\(>= 2.0.0\\), fakeOther \\(> 3.0\\) could not be installed")
+  expect_identical(out$packageFullName, "fakeThird (>= 0.5)")
+})
