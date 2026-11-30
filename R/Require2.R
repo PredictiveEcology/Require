@@ -699,6 +699,8 @@ rbindlistRecursive <- function(ll) {
   ll
 }
 
+apCachedCols <- c("Package", "Repository", "Version", "Archs", "Depends", "Imports", "Suggests", "LinkingTo")
+
 urlForArchivedPkgs <- "https://packagemanager.posit.co/cran/"
 urlForPositPACKAGES <- file.path(urlForArchivedPkgs, "latest")
 # urlForArchivedPkgs <- "https://packagemanager.rstudio.com/cran/"
@@ -1486,9 +1488,10 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
 # confirmEqualsDontViolateInequalitiesThenTrim after we've dropped a
 # `==X` row because some other constraint (typically `>=Y` with Y > X)
 # can't be reconciled. For each Package whose `==X` got rejected this
-# way, rewrite the surviving `>=Y`/`>Y` row(s) as `==Y` (mutates
+# way, rewrite the surviving `>=Y` row(s) as `==Y` (mutates
 # `pkgDT` in place, including `packageFullName` so downstream pak ref
-# construction picks up the pin).
+# construction picks up the pin). A surviving `>Y` is left as it is:
+# `==Y` does not satisfy it.
 #
 # Why: the rejected `==X` represented user intent ("as old as
 # possible"). Latching the surviving floor to its minimum keeps as
@@ -1504,7 +1507,7 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
   rejectedExactPkgs <- rm[inequality %in% "==", unique(Package)]
   if (!length(rejectedExactPkgs)) return(invisible(pkgDT))
   toPin <- pkgDT$Package %in% rejectedExactPkgs &
-           pkgDT$inequality %in% c(">=", ">") &
+           pkgDT$inequality %in% ">=" &
            !is.na(pkgDT$versionSpec) &
            nzchar(pkgDT$versionSpec)
   if (!any(toPin)) return(invisible(pkgDT))
@@ -1833,7 +1836,7 @@ getVersionOnReposLocal <- function(pkgDT) {
           ]
           hasLocalNow <- (nchar(pkgNoVoR$localFile) > 0) %in% TRUE
           if (any(hasLocalNow %in% TRUE)) {
-            pkgNoVoR[hasLocalNow, VersionOnRepos := extractVersionNumber(filenames = pkgNoVoR$localFile)]
+            pkgNoVoR[hasLocalNow, VersionOnRepos := extractVersionNumber(filenames = localFile)]
             pkgNoVoR[hasLocalNow, haveLocal := .txtLocal]
           }
           pkgDT <- rbindlistRecursive(pkgDTList) # the pkgNoVoR was just a pointer

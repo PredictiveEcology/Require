@@ -197,7 +197,10 @@ test_that("test 4", {
     withr::local_options(Require.installPackagesSys = FALSE)
     ver <- "0.2.4"; ineq <- "<"
 
-    Install(paste0("fpCompare (", ineq, ver, ")"), install = "force")
+    ## fpCompare is loaded in the test session, so a forced install warns to restart R
+    warns0 <- capture_warnings(
+      Install(paste0("fpCompare (", ineq, ver, ")"), install = "force"))
+    expect_true(all(grepl(.txtPleaseRestart, warns0)))
     ip <- installed.packages(noCache = TRUE) |> as.data.table()
     expect_true(compareVersion2(ip[Package %in% "fpCompare"]$Version, ver, inequality = ineq))
 
