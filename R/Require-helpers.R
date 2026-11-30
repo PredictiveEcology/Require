@@ -1564,11 +1564,12 @@ rmEmptyFiles <- function(files, minSize = 100) {
   if (any(notNAs)) {
     alreadyExists[notNAs] <- file.exists(files[notNAs])
     if (any(alreadyExists[notNAs])) {
-      fs <- file.size(files[notNAs][alreadyExists])
+      exists <- which(alreadyExists)
+      fs <- file.size(files[exists])
       tooSmall <- fs < minSize
       if (any(tooSmall %in% TRUE)) {
-        unlink(files[alreadyExists[notNAs][which(tooSmall)]])
-        alreadyExists[notNAs][alreadyExists] <- tooSmall %in% FALSE
+        unlink(files[exists[tooSmall %in% TRUE]])
+        alreadyExists[exists] <- tooSmall %in% FALSE
       }
     }
   }
