@@ -357,7 +357,9 @@ test_that("test 1", {
                          "not a Require regression"))
   }
 
-  out <- dlGitHubDESCRIPTION(data.table::data.table(packageFullName = "r-forge/mumin/pkg"))
+  testthat::expect_warning(
+    out <- dlGitHubDESCRIPTION(data.table::data.table(packageFullName = "r-forge/mumin/pkg")),
+    "deprecated")
   testthat::expect_true({
     data.table::is.data.table(out)
   })
@@ -368,7 +370,7 @@ test_that("test 1", {
     file.exists(out[["DESCFile"]])
   })
 
-  out <- dlGitHubDESCRIPTION(pkg = character())
+  testthat::expect_warning(out <- dlGitHubDESCRIPTION(pkg = character()), "deprecated")
   testthat::expect_true({
     length(out) == 0
   })
