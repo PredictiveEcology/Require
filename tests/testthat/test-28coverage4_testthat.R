@@ -813,9 +813,10 @@ fakeLibrary <- function(pkgs, envir = parent.frame()) {
   lib <- withr::local_tempdir(.local_envir = envir)
   for (p in names(pkgs)) {
     dir.create(file.path(lib, p, "Meta"), recursive = TRUE)
-    desc <- c(Package = p, Version = pkgs[[p]], Built = "R 4.5.0; ; 2026-01-01 00:00:00 UTC; unix")
+    desc <- c(Package = p, Version = pkgs[[p]], Built = paste0("R ", getRversion(), "; ; 2026-01-01 00:00:00 UTC; unix"))
     write.dcf(as.list(desc), file.path(lib, p, "DESCRIPTION"))
-    saveRDS(list(DESCRIPTION = desc), file.path(lib, p, "Meta", "package.rds"))
+    ## R < 4.4's installed.packages() also needs Built$R here, else "metadata ... is corrupt"
+    saveRDS(list(DESCRIPTION = desc, Built = list(R = getRversion())), file.path(lib, p, "Meta", "package.rds"))
   }
   lib
 }
