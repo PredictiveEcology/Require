@@ -16,7 +16,7 @@ URL:
     https://Require.predictiveecology.org,
     https://github.com/PredictiveEcology/Require
 Date: 2026-09-04
-Version: 2.1.1.9036
+Version: 2.1.1.9037
 Authors@R: c(
     person(given = "Eliot J B",
            family = "McIntire",
@@ -33,7 +33,7 @@ Authors@R: c(
            role = "cph")
     )
 Depends:
-    R (>= 4.1)
+    R (>= 4.3)
 Imports:
     callr,
     data.table (>= 1.10.4),
