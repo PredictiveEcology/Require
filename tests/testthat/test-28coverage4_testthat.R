@@ -37,3 +37,27 @@ test_that("rmEmptyFiles deletes only the files that are too small", {
   expect_identical(Require:::rmEmptyFiles(character()), logical())
   expect_identical(Require:::rmEmptyFiles(NA_character_), FALSE)
 })
+
+# ---------------------------------------------------------------------------
+# trimRedundancies -- strict `>` and `<`
+# ---------------------------------------------------------------------------
+test_that("trimRedundancies keeps the most restrictive of several strict bounds", {
+  withr::local_options(Require.verbose = -2)
+  tr <- function(x) trimRedundancies(toPkgDTFull(x))$packageFullName
+
+  ## upper bounds: the lowest one is the one that binds
+  expect_identical(tr(c("a (<1.0)", "a (<2.0)")), "a (<1.0)")
+  expect_identical(tr(c("a (<2.0)", "a (<1.0)")), "a (<1.0)")
+  expect_identical(tr(c("a (<=2.0)", "a (<=1.0)")), "a (<=1.0)")
+  ## lower bounds: the highest one
+  expect_identical(tr(c("a (>1.0)", "a (>2.0)")), "a (>2.0)")
+  expect_identical(tr(c("a (>2.0)", "a (>1.0)")), "a (>2.0)")
+
+  ## several packages at once, with an unversioned duplicate
+  expect_identical(
+    tr(c("a (<1.0)", "a (<2.0)", "a (<3.0)", "b (>1.0)", "b (>2.0)", "c", "c (<0.5)", "c (<0.2)")),
+    c("a (<1.0)", "b (>2.0)", "c (<0.2)"))
+
+  ## a satisfiable range keeps its tightest pair
+  expect_identical(tr(c("a (>1.0)", "a (>1.5)", "a (<3.0)", "a (<2.0)")), c("a (>1.5)", "a (<2.0)"))
+})
