@@ -24,6 +24,7 @@
 
 ## Bug fixes
 
+* `pkgDep()` gives a base package an entry like any other package's, in the order asked for: empty by default, and with `includeBase = TRUE` the package and its base dependencies, read from R's own library. A base package was dropped from the result (or, alone, gave an empty `data.table` instead of a list), and with `includeBase = TRUE` it was sent to pak, which hung.
 * A GitHub package at `HEAD` (including `@main` and `@master`, which Require treats as `HEAD`) now has its `DESCRIPTION` read from the repository's default branch. It was read from `master` only, and `main` was never tried; GitHub happens to redirect `master` to the default branch, so this only showed when a repository also had a stale `master` branch.
 * The `main`-to-`master` fallback for GitHub downloads no longer builds a `.../repo//main/...` url, and a repository whose name starts with "main" (e.g. `mainstream`) is no longer treated as a `main` branch.
 * A failed GitHub download is now retried once, as intended, and reported as an error to the caller: `downloadRepo()` returns that error instead of trying to unzip a file that was never downloaded, and SpaDES.project's "Is the url misspelled or unavailable?" warning can now appear.

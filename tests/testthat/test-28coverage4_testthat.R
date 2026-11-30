@@ -785,11 +785,29 @@ test_that("pkgDep passes `dependencies` on as `which`, and has nothing to ask pa
   expect_identical(got$packages, "aaa")
   expect_true("Suggests" %in% got$which[[1]])
 
-  ## only base packages: pak is not called
+  ## only base packages: pak is not called (it hung on them)
   got <- NULL
   out <- pkgDep(c("stats", "utils"), verbose = -2)
   expect_null(got)
-  expect_identical(NROW(out), 0L)
+  expect_identical(out, list(stats = character(), utils = character()))
+})
+
+test_that("pkgDep gives a base package an entry like any other package's, in the order asked for", {
+  local_mocked_bindings(pakPkgDep = function(packages, ...) setNames(as.list(packages), packages), .package = "Require")
+  withr::local_options(Require.verbose = -2)
+  ## like pakPkgDep(): itself and its dependencies, then base packages dropped unless includeBase
+  expect_identical(pkgDep("stats"), list(stats = character()))
+  expect_identical(pkgDep(c("stats", "aaa", "utils")), list(stats = character(), aaa = "aaa", utils = character()))
+  expect_identical(pkgDep("stats", includeBase = TRUE), list(stats = c("grDevices", "graphics", "stats", "utils")))
+  expect_identical(pkgDep("stats", includeBase = TRUE, includeSelf = FALSE),
+                   list(stats = c("grDevices", "graphics", "utils")))
+  expect_identical(pkgDep("utils", includeBase = TRUE), list(utils = "utils"))
+  ## a version requirement is kept on the package itself
+  expect_identical(pkgDep("stats (>= 4.0)", includeBase = TRUE)[[1]][3], "stats (>= 4.0)")
+  ## not simplified: a table, as pak's entries are
+  out <- pkgDep("stats", includeBase = TRUE, simplify = FALSE)$stats
+  expect_true(is.data.frame(out))
+  expect_identical(out$package, c("grDevices", "graphics", "stats", "utils"))
 })
 
 test_that("getCRANrepos resolves the @CRAN@ placeholder and keeps the other repositories", {
