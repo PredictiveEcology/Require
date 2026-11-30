@@ -257,6 +257,19 @@ test_that("a package that is not in the library but is good enough in another on
   expect_identical(res$out$installResult, rep(notInstalled, 4))
 })
 
+test_that("standAlone: a copy in the library that pak is in does not count as installed", {
+  skip_if_not_installed("pak")
+  ## pak's own library is put on the library paths for pak's subprocess; `pak` itself is the
+  ## one package sure to be in it
+  lib <- withr::local_tempdir()
+  skip_if(normPath(dirname(find.package("pak"))) == normPath(lib))
+  res <- runInstall("pak", function(refs, n, lib) stop(pakSubprocessError), lib = lib,
+                    standAlone = TRUE, verbose = 0)
+  expect_identical(res$out$installResult, notInstalled)
+  expect_false(res$out$installed)
+  expect_match(res$warns, paste0("^", notInstalled, ": pak"))
+})
+
 test_that("an installed package that needs a package neither installed nor planned is not reinstalled", {
   skip_if_not_installed("pak")
   lib <- withr::local_tempdir()

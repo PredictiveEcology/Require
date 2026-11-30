@@ -4500,7 +4500,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         # rather than updating the local `nowInstalledAll` declared above --
         # leaving the local NULL and producing "object 'Package' not found"
         # when the next line indexes it.
-        nowInstalledAll <- as.data.table(as.data.frame(installed.packages(lib.loc = .libPaths(), noCache = TRUE),
+        ## checkLibs, not .libPaths(): under standAlone, .libPaths() here also has the library
+        ## pak is in (added above for pak's subprocess), which is not part of the user's libraries.
+        nowInstalledAll <- as.data.table(as.data.frame(installed.packages(lib.loc = checkLibs, noCache = TRUE),
                                                        stringsAsFactors = FALSE))
         # Same guard as nowInstalled above: when installed.packages() returns
         # an empty matrix the data.table[Package == pkg] expression errors with

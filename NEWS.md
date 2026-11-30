@@ -23,6 +23,7 @@
 * With two or more packages given a maximum version (`<` or `<=`) in one call, each is now pinned against its own maximum. The maximum of one package was applied to the others, so `c("a (<2.0.0)", "b (<3.0.0)")` could install `a` at 2.5.0.
 * `Require(upgrade = TRUE)` with several GitHub packages, some `(HEAD)` and some with a version requirement, now downloads a fresh `DESCRIPTION` for each `(HEAD)` package and for each package whose cached one is too old, and only for those. The cached file of a `(HEAD)` package was kept, so its new version was not seen.
 * `.downloadFileMasterMainAuth()` no longer returns the `GITHUB_PAT` in the names of its result when it downloads a file from a branch other than `main` or `master`.
+* With `standAlone = TRUE`, a package that could not be installed is no longer reported as installed because a copy of it is in another library (the one pak is in, or R's own). Only the project library counts, as it already did when deciding whether to try the CRAN archive.
 * `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
 * When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
 * `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
