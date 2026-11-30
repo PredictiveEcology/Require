@@ -61,3 +61,46 @@ test_that("trimRedundancies keeps the most restrictive of several strict bounds"
   ## a satisfiable range keeps its tightest pair
   expect_identical(tr(c("a (>1.0)", "a (>1.5)", "a (<3.0)", "a (<2.0)")), c("a (>1.5)", "a (<2.0)"))
 })
+
+# ---------------------------------------------------------------------------
+# lessThanToAt -- more than one `<` / `<=` package
+# ---------------------------------------------------------------------------
+test_that("lessThanToAt pins each package against its own constraint", {
+  withr::local_options(Require.verbose = -2)
+  local_mocked_bindings(
+    pkgHistoryVersions = function(pkgNoVersion, ...) {
+      if (pkgNoVersion == "zzz") {
+        data.frame(Version = c("0.1", "0.2", "0.3"))
+      } else {
+        data.frame(Version = c("1.0.0", "1.5.0", "2.0.0", "2.5.0", "3.0.0"))
+      }
+    },
+    .package = "Require")
+
+  expect_identical(Require:::lessThanToAt(c("x", "aaa (<2.0.0)", "bbb (<3.0.0)")),
+                   c("x", "aaa@1.5.0", "bbb@2.5.0"))
+  expect_identical(Require:::lessThanToAt(c("aaa (<=1.0.0)", "bbb (<=1.5.0)", "ccc (<= 2.5.0)")),
+                   c("aaa@1.0.0", "bbb@1.5.0", "ccc@2.5.0"))
+  ## each from its own history, in the order given; the unresolvable one is left as it was
+  expect_warning(
+    out <- Require:::lessThanToAt(c("zzz (<0.3)", "x", "aaa (<=2.0.0)", "ccc (<0.5)")),
+    "Please change required version")
+  expect_identical(out, c("zzz@0.2", "x", "aaa@2.0.0", "ccc (<0.5)"))
+})
+
+test_that("lessThanToAt leaves a GitHub ref alone when its version is not OK or it has no history", {
+  withr::local_options(Require.verbose = -2)
+  asked <- character()
+  local_mocked_bindings(
+    pakCheckGHversionOK = function(pkg, ...) !grepl("ghBad", pkg),
+    pkgHistoryVersions = function(pkgNoVersion, ...) {
+      asked <<- c(asked, pkgNoVersion)
+      if (grepl("/", pkgNoVersion)) NULL else data.frame(Version = c("1.0.0", "1.5.0", "2.0.0"))
+    },
+    .package = "Require")
+
+  pkgs <- c("acct/ghOK@main (<2.0.0)", "acct/ghBad@main (<3.0.0)", "aaa (<2.0.0)")
+  expect_identical(Require:::lessThanToAt(pkgs), c(pkgs[1:2], "aaa@1.5.0"))
+  ## the GitHub ref whose version is not OK is not looked up at all
+  expect_identical(asked, c("acct/ghOK@main", "aaa"))
+})

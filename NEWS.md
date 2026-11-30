@@ -20,6 +20,7 @@
 
 * A truncated file in the GitHub download cache (under 100 bytes) no longer causes every cached `DESCRIPTION` file checked with it to be deleted; only the truncated file is removed and downloaded again (`rmEmptyFiles()`).
 * Of two strict maximum versions for one package, e.g. `pkg (<1.0)` and `pkg (<2.0)`, `trimRedundancies()` now keeps the lower one (`<1.0`); it kept the higher one, so a version the other request excluded could be installed.
+* With two or more packages given a maximum version (`<` or `<=`) in one call, each is now pinned against its own maximum. The maximum of one package was applied to the others, so `c("a (<2.0.0)", "b (<3.0.0)")` could install `a` at 2.5.0.
 * `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
 * When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
 * `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
