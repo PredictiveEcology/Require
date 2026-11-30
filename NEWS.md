@@ -1,5 +1,9 @@
 # Require (development version)
 
+## Dependency changes
+
+* Require now needs R >= 4.3 (was 4.1), the oldest R version its checks run on (#220).
+
 ## Removed
 
 * The non-pak install path is gone; pak now resolves and installs everything. `options(Require.usePak = FALSE)` (or `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per session.
@@ -24,6 +28,7 @@
 * With two or more packages given a maximum version (`<` or `<=`) in one call, each is now pinned against its own maximum. The maximum of one package was applied to the others, so `c("a (<2.0.0)", "b (<3.0.0)")` could install `a` at 2.5.0.
 * `Require(upgrade = TRUE)` with several GitHub packages, some `(HEAD)` and some with a version requirement, now downloads a fresh `DESCRIPTION` for each `(HEAD)` package and for each package whose cached one is too old, and only for those. The cached file of a `(HEAD)` package was kept, so its new version was not seen.
 * `.downloadFileMasterMainAuth()` no longer returns the `GITHUB_PAT` in the names of its result when it downloads a file from a branch other than `main` or `master`.
+* `Require()`, `Install()` and `UpdateOrInstall()` no longer print "Installed N packages" when pak kept every package as it was. A package counts as kept when pak did not rewrite its `DESCRIPTION` (mtime, size and Built unchanged); a same-version reinstall (for example `install = "HEAD"`) still counts as installed, and still gives the "Please restart R" warning for a loaded package. A kept package is marked `OK; kept (unchanged)` instead of `OK` in the `installResult` column of `returnDetails = TRUE` output; it still loads. The commit of an installed package (RemoteSha, else GithubSHA1) is now read in one place, `installedSHA()`.
 * `Require(upgrade = TRUE)` works again; it stopped with "Variable 'apCachedCols' is not found" after the non-pak install path was removed (#241).
 * When an exact version (`pkg (==1.0)`) loses to a strict minimum (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a version the minimum excludes. The `> 2.0` request is kept. A `>=` minimum is still pinned to its lowest version.
 * `setdiffNamed()` on lists now accepts a non-`NULL` `missingFill`, such as `""`; it stopped with "All elements must be named lists or named vectors".
