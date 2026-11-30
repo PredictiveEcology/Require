@@ -728,15 +728,14 @@ test_that("pkgDepIfDepRemoved works out what goes when a direct dependency is dr
 })
 
 test_that("pkgDepIfDepRemoved's IfRemoved lists what each direct dependency alone brings in", {
-  skip(paste("bug: R/pkgDep.R:652 the setdiff() operands are the wrong way round: IfRemoved is",
-             "documented as the dependencies that go when a direct dependency is removed, but it",
-             "returns the packages that stay and are not dependencies of it"))
   local_mocked_bindings(pkgDep2 = function(...) {
     list("a (>= 1.0)" = c("a (>= 1.0)", "shared", "onlyA"), b = c("b", "shared"), c = "c")
   }, .package = "Require")
   out <- pkgDepIfDepRemoved("pkg", depsRemoved = "a")
+  ## dropping a takes onlyA with it; `shared` stays because b still needs it
   expect_identical(out$IfRemoved$a, c("a", "onlyA"))
   expect_identical(out$IfRemoved$b, "b")
+  expect_identical(out$IfRemoved$c, "c")
 })
 
 test_that("detachAll unloads what it can and codes the result 1 / 2 / 3", {

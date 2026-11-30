@@ -650,10 +650,10 @@ pkgDepIfDepRemoved <-
             p4 <- p2
             p4[top] <- NULL
             setdiff(
+              extractPkgName(c(top, btr)),
               extractPkgName(unique(c(
                 names(p4), unname(unlist(p4))
-              ))),
-              extractPkgName(c(top, btr))
+              )))
             )
           }
         )
