@@ -547,7 +547,7 @@ pinInstalledForPak <- function(pkgsForPak, libPaths, resolvedPkgs = NULL) {
 }
 
 pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
-                      keepVersionNumber, verbose = getOption("Require.verbose")) {
+                      keepVersionNumber, verbose = getOption("Require.verbose"), recursive = TRUE) {
   if (!requireNamespace("pak")) stop("Please install pak")
 
   deps <- list()
@@ -703,7 +703,12 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       dep
     })
     deps[hasDeps] <- Map(dep = deps[hasDeps], packFullName = packagesOrig[hasDeps], function(dep, packFullName) {
-      rr <- rbindlist(dep$deps) # only gets 1st order dependencies; still need self
+      # pak gives a row for every package in the tree, each with its own direct dependencies:
+      # all of them is the recursive list; the requested package's row alone is the first order.
+      # (After an archive retry, deps is one merged table, so it stays recursive.)
+      firstOrder <- !isTRUE(recursive) && length(dep$deps) == NROW(dep)
+      rr <- rbindlist(if (firstOrder) dep$deps[dep$package %in% extractPkgName(packFullName)] else dep$deps)
+      # still need self
       rr <- unique(rr)
       # rr <- rr[tolower(type) %in%  setdiff(tolower(unlist(which)), "suggests")]
       rr <- packageFullNameFromPkgVers(rr)
@@ -3081,7 +3086,7 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 
 # ---------------------------------------------------------------------------
 # Packages that must NEVER be installed by file-level copy/symlink across
-# libs (i.e. excluded from clonePackages / copyPackageFilesInner).
+# libs (i.e. never cloned: clonablePackages() drops them).
 #
 # pak ships native binaries + an embedded library of helper packages
 # (callr, processx, cli, ...) with platform-specific executables that do

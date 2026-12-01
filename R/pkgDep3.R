@@ -135,7 +135,7 @@ pkgDep <- function(packages,
     log <- tempfile2(fileext = ".txt")
     withCallingHandlers(
       deps <- pakPkgDep(packages, which, simplify, includeSelf, includeBase, keepVersionNumber,
-                        verbose = verbose)
+                        verbose = verbose, recursive = recursive)
       , message = function(m) {
         if (verbose > 1)
           cat(m$message, file = log, append = TRUE)

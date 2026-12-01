@@ -174,10 +174,10 @@ test_that("test 6", {
   })
   # }
 
-  repr <- pkgDep2("reproducible", recursive = TRUE)
+  repr <- pkgDep2("reproducible", recursive = TRUE)$reproducible
   reprWRSQLIte <- unique(extractPkgName(c(names(repr), unname(unlist(repr)))))
   reprSimple <- pkgDepIfDepRemoved("reproducible", "RSQLite")
-  repr[["RSQLite"]] <- NULL
+  repr[extractPkgName(names(repr)) == "RSQLite"] <- NULL
   reprWORSQLIte <- unique(extractPkgName(c(names(repr), unname(unlist(repr)))))
   testthat::expect_true(identical(sort(reprSimple$Recursive$Remaining), sort(reprWORSQLIte)))
 })

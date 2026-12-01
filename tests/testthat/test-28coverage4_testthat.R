@@ -764,6 +764,11 @@ test_that("checkPath(create = FALSE) stops on a path that does not exist", {
   ## create = TRUE makes the missing ones
   out <- checkPath(c(d, file.path(d, "new1", "new2")), create = TRUE)
   expect_true(dir.exists(file.path(d, "new1", "new2")))
+  ## an existing folder, an existing file and a missing folder: only the missing one is made
+  g <- file.path(d, "new3")
+  checkPath(c(d, f, g), create = TRUE)
+  expect_true(dir.exists(g))
+  expect_true(file.exists(f) && !dir.exists(f))
   expect_identical(out, normPath(c(d, file.path(d, "new1", "new2"))))
 })
 
@@ -790,6 +795,21 @@ test_that("pkgDep passes `dependencies` on as `which`, and has nothing to ask pa
   out <- pkgDep(c("stats", "utils"), verbose = -2)
   expect_null(got)
   expect_identical(out, list(stats = character(), utils = character()))
+})
+
+test_that("pkgDep(recursive = FALSE) gives only the direct dependencies", {
+  ## pak's answer for `fakeTopRec`: a row per package in the tree, each with its own direct dependencies
+  dep1 <- function(pkg, ...) data.frame(ref = c(...), type = "Imports", package = c(...), op = "", version = "")
+  tree <- data.frame(ref = c("fakeTopRec", "fakeMidRec", "fakeLeafRec"),
+                     package = c("fakeTopRec", "fakeMidRec", "fakeLeafRec"), version = "1.0")
+  tree$deps <- list(dep1("fakeTopRec", "fakeMidRec"), dep1("fakeMidRec", "fakeLeafRec"),
+                    data.frame(ref = character(), type = character(), package = character(),
+                               op = character(), version = character()))
+  local_mocked_bindings(pakCall = function(expr, ...) tree, .package = "Require")
+  withr::local_options(Require.verbose = -2)
+  expect_identical(pkgDep("fakeTopRec"), list(fakeTopRec = c("fakeLeafRec", "fakeMidRec", "fakeTopRec")))
+  ## the argument was ignored: pak always answers recursively
+  expect_identical(pkgDep("fakeTopRec", recursive = FALSE), list(fakeTopRec = c("fakeMidRec", "fakeTopRec")))
 })
 
 test_that("pkgDep gives a base package an entry like any other package's, in the order asked for", {

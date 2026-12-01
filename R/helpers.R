@@ -142,7 +142,7 @@ setMethod(
           )
         } else {
           if (create == TRUE) {
-            lapply(path[!dirsThatExist[!isExistingFile]], function(pth) {
+            lapply(path[!isExistingFile], function(pth) { # file.exists() is TRUE for folders too
               dir.create(file.path(pth),
                          recursive = TRUE,
                          showWarnings = FALSE
