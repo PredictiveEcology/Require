@@ -5,7 +5,8 @@
 #' `ind` is set, in which case, it will use that mirror (in
 #' `chooseCRANmirror()`)
 #' @importFrom utils chooseCRANmirror
-#' @return The `repos` option as it is after the call: a named character vector of repository URLs, with a resolved CRAN mirror in place of the `"@CRAN@"` placeholder. Called partly for its side effect of setting that option.
+#' @return `repos` (by default the `repos` option), with a CRAN mirror in place of the `"@CRAN@"`
+#'   placeholder and every other repository kept. Also sets the `repos` option the same way.
 #' @export
 #' @param repos A CRAN-like repository
 #' @param ind an integer of which mirror to use in `chooseCRANmirror()`
@@ -24,7 +25,7 @@ getCRANrepos <- function(repos = NULL, ind) {
   # if @CRAN@, and non interactive session
   if (isTRUE("@CRAN@" %in% repos)) {
     cranRepo <- Sys.getenv("CRAN_REPO")
-    repos <- if (nzchar(cranRepo)) {
+    cran <- if (nzchar(cranRepo)) {
       # Resolve the "@CRAN@" placeholder(s) to `cranRepo` IN PLACE, preserving
       # every other configured repo. The previous
       # `options("repos" = c("CRAN" = cranRepo))` REPLACED the whole repos vector
@@ -48,10 +49,13 @@ getCRANrepos <- function(repos = NULL, ind) {
       }
       getOption("repos")["CRAN"]
     }
-    if (isTRUE("" == repos) || isTRUE(is.na(repos))) {
+    if (isTRUE("" == cran) || isTRUE(is.na(cran))) {
       warning("Please choose a valid CRAN repo")
-      repos <- getCRANrepos(repos, 1)
+      cran <- getCRANrepos(cran, 1)
     }
+    # Resolve the placeholder in place: returning only the CRAN entry dropped every other
+    # repository (e.g. an r-universe) from the caller's `repos`, as #175 fixed for the option.
+    repos[repos %in% "@CRAN@"] <- unname(cran)[1]
   }
   # Clean up the global repos option: drop the "@CRAN@" placeholder (now
   # resolved above) and any duplicate repo URLs so downstream resolvers don't

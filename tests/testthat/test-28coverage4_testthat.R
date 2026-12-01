@@ -45,6 +45,10 @@ test_that("trimRedundancies keeps the most restrictive of several strict bounds"
   withr::local_options(Require.verbose = -2)
   tr <- function(x) trimRedundancies(toPkgDTFull(x))$packageFullName
 
+  ## a one-part version is a version: it stopped in package_version()
+  expect_identical(tr(c("a (>=3)", "a (>=2)")), "a (>=3)")
+  expect_identical(tr(c("a (>=2)", "a (>=3.1)")), "a (>=3.1)")
+
   ## upper bounds: the lowest one is the one that binds
   expect_identical(tr(c("a (<1.0)", "a (<2.0)")), "a (<1.0)")
   expect_identical(tr(c("a (<2.0)", "a (<1.0)")), "a (<1.0)")
@@ -166,7 +170,8 @@ test_that("dlGitHubFile downloads each DESCRIPTION once and then uses the cached
   local_mocked_bindings(
     download.file = fakeDownloadFile(seen = seen, list(
       "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"),
-      "acct/pkgB/master/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
+      ## @master is asked for as HEAD, which GitHub serves as the default branch
+      "acct/pkgB/HEAD/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
     .package = "Require")
 
   out <- Require:::dlGitHubFile(c("acct/pkgA@dev", "acct/pkgB@master"))
@@ -231,7 +236,8 @@ test_that("dlGitHubFile refreshes exactly the cached files that are (HEAD) or to
   local_mocked_bindings(
     download.file = fakeDownloadFile(seen = seen, list(
       "acct/pkgA/dev/DESCRIPTION" = fakeDESCRIPTION("pkgA", "1.2.3"),
-      "acct/pkgB/master/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
+      ## @master is asked for as HEAD, which GitHub serves as the default branch
+      "acct/pkgB/HEAD/DESCRIPTION" = fakeDESCRIPTION("pkgB", "0.5.0"))),
     .package = "Require")
   asked <- function(pkgs) {
     seen$urls <- character()
@@ -331,16 +337,46 @@ test_that("downloadRepo keeps only the package when it is in a subfolder of the 
                    c("repoS/README.md", "repoS/pkgs/subPkg/DESCRIPTION", "repoS/pkgs/subPkg/R/f.R"))
 })
 
-test_that("downloadRepo warns, and makes no folder, when the repository cannot be downloaded", {
-  ## SpaDES.project relies on these two warnings
+test_that("downloadRepo returns the download error, and makes no folder, when the repository cannot be downloaded", {
   localNoGitHubAccess()
-  local_mocked_bindings(download.file = fakeDownloadFile(list()), .package = "Require")
+  seen <- new.env()
+  local_mocked_bindings(download.file = fakeDownloadFile(seen = seen, list()), .package = "Require")
   dest <- withr::local_tempdir()
   for (repo in c("acct/gone@dev", "acct/gone@main")) {
-    warns <- capture_warnings(out <- Require:::downloadRepo(repo, subFolder = NA, destDir = dest))
-    expect_match(warns, "extracting from zip file|No such file or directory|cannot find the file")
+    ## it no longer goes on to unzip a file that is not there (two warnings SpaDES.project filtered out)
+    expect_no_warning(out <- Require:::downloadRepo(repo, subFolder = NA, destDir = dest))
+    expect_s3_class(out, "try-error")
+    expect_match(out, "cannot open URL")
     expect_false(dir.exists(file.path(dest, "gone")))
   }
+  ## main and master were each tried twice (the retry now runs)
+  expect_identical(sum(grepl("archive/main.zip", seen$urls)), 2L)
+  expect_identical(sum(grepl("archive/master.zip", seen$urls)), 2L)
+})
+
+test_that("masterMainHEAD tries the other of main and master, and leaves HEAD and other names alone", {
+  u <- function(br, repo = "repo") paste0("https://raw.githubusercontent.com/acct/", repo, "/", br, "/DESCRIPTION")
+  ## no `//main/`: the slash before master was not part of the match
+  expect_identical(Require:::masterMainHEAD(u("master"), "master"), c(u("master"), u("main")))
+  expect_identical(Require:::masterMainHEAD(u("main"), "master"), c(u("main"), u("master")))
+  expect_identical(Require:::masterMainHEAD("https://github.com/acct/repo/archive/main.zip", "master"),
+                   c("https://github.com/acct/repo/archive/main.zip", "https://github.com/acct/repo/archive/master.zip"))
+  ## a repository whose name starts with "main" is not a main branch
+  expect_identical(Require:::masterMainHEAD(u("dev", "mainstream"), "master"), u("dev", "mainstream"))
+  expect_false(grepl(Require:::masterMainGrep, u("dev", "mainstream")))
+  ## HEAD is the default branch, whatever it is called: it was turned into master, and main never tried
+  expect_identical(Require:::masterMainHEAD(u("HEAD"), "master"), u("HEAD"))
+})
+
+test_that(".downloadFileMasterMainAuth keeps the error when neither main nor master can be downloaded", {
+  localNoGitHubAccess()
+  seen <- new.env()
+  local_mocked_bindings(download.file = fakeDownloadFile(seen = seen, list()), .package = "Require")
+  out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/main/DESCRIPTION",
+                                               destfile = withr::local_tempfile(), need = "master")
+  ## SpaDES.project's getModule() looks for a try-error in out[[1]]
+  expect_s3_class(out[[1]], "try-error")
+  expect_length(seen$urls, 4) # main, master, and both again
 })
 
 test_that(".downloadFileMasterMainAuth with a GITHUB_PAT puts it in the url but not in what it returns", {
@@ -390,10 +426,12 @@ test_that(".downloadFileMasterMainAuth with a GITHUB_PAT puts it in the url but 
   mess <- capture_messages(
     out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
                                                  file.path(d, "f3"), verbose = 2))
-  expect_identical(seen$urls, c("https://ghp_SECRET:@raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
-                                "https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION"))
+  ## and the whole thing once more: a failed download is now a try-error, so the retry runs
+  expect_identical(seen$urls, rep(c("https://ghp_SECRET:@raw.githubusercontent.com/acct/repo/gone/DESCRIPTION",
+                                    "https://raw.githubusercontent.com/acct/repo/gone/DESCRIPTION"), 2))
   expect_false(file.exists(file.path(d, "f3")))
-  expect_no_match(c(mess, names(out)), "ghp_SECRET")
+  expect_s3_class(out[[1]], "try-error")
+  expect_no_match(c(mess, names(out), unlist(out)), "ghp_SECRET")
 })
 
 ## An httr response, as much of one as Require reads.
@@ -747,11 +785,29 @@ test_that("pkgDep passes `dependencies` on as `which`, and has nothing to ask pa
   expect_identical(got$packages, "aaa")
   expect_true("Suggests" %in% got$which[[1]])
 
-  ## only base packages: pak is not called
+  ## only base packages: pak is not called (it hung on them)
   got <- NULL
   out <- pkgDep(c("stats", "utils"), verbose = -2)
   expect_null(got)
-  expect_identical(NROW(out), 0L)
+  expect_identical(out, list(stats = character(), utils = character()))
+})
+
+test_that("pkgDep gives a base package an entry like any other package's, in the order asked for", {
+  local_mocked_bindings(pakPkgDep = function(packages, ...) setNames(as.list(packages), packages), .package = "Require")
+  withr::local_options(Require.verbose = -2)
+  ## like pakPkgDep(): itself and its dependencies, then base packages dropped unless includeBase
+  expect_identical(pkgDep("stats"), list(stats = character()))
+  expect_identical(pkgDep(c("stats", "aaa", "utils")), list(stats = character(), aaa = "aaa", utils = character()))
+  expect_identical(pkgDep("stats", includeBase = TRUE), list(stats = c("grDevices", "graphics", "stats", "utils")))
+  expect_identical(pkgDep("stats", includeBase = TRUE, includeSelf = FALSE),
+                   list(stats = c("grDevices", "graphics", "utils")))
+  expect_identical(pkgDep("utils", includeBase = TRUE), list(utils = "utils"))
+  ## a version requirement is kept on the package itself
+  expect_identical(pkgDep("stats (>= 4.0)", includeBase = TRUE)[[1]][3], "stats (>= 4.0)")
+  ## not simplified: a table, as pak's entries are
+  out <- pkgDep("stats", includeBase = TRUE, simplify = FALSE)$stats
+  expect_true(is.data.frame(out))
+  expect_identical(out$package, c("grDevices", "graphics", "stats", "utils"))
 })
 
 test_that("getCRANrepos resolves the @CRAN@ placeholder and keeps the other repositories", {
@@ -767,8 +823,16 @@ test_that("getCRANrepos resolves the @CRAN@ placeholder and keeps the other repo
       options(repos = r)
     }, .package = "Require")
   out <- getCRANrepos()
-  expect_identical(out[["CRAN"]], "https://chosen.example")
+  ## what it returns keeps the other repositories too; it returned the CRAN entry alone
+  expect_identical(out, c(CRAN = "https://chosen.example", PE = "https://pe.r-universe.dev"))
   expect_identical(getOption("repos"), c(CRAN = "https://chosen.example", PE = "https://pe.r-universe.dev"))
+
+  ## the same with CRAN_REPO set (RStudio's default state), as Require() calls it
+  withr::with_envvar(c(CRAN_REPO = "https://cran.rstudio.example"), {
+    options(repos = c(CRAN = "@CRAN@", PE = "https://pe.r-universe.dev"))
+    expect_identical(getCRANrepos(getOption("repos"), ind = 1),
+                     c(CRAN = "https://cran.rstudio.example", PE = "https://pe.r-universe.dev"))
+  })
 
   ## not interactive: there must be a mirror number
   local_mocked_bindings(

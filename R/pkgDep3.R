@@ -124,12 +124,14 @@ pkgDep <- function(packages,
       )
     }
 
-  # deps <- packages
-  if (!includeBase) {
-    packages <- packages[!packages %in% .basePkgs]
-  }
+  # Base packages are not on CRAN, so pak cannot resolve them (it hangs); they get the same
+  # kind of entry as any other package, from R's own library, in pkgDepBase().
+  which <- depsImpsSugsLinksToWhich(depends, imports, suggests, linkingTo, which)
+  isBase <- extractPkgName(packages) %in% .basePkgs
+  baseDeps <- pkgDepBase(packages[isBase], which, recursive, includeSelf, includeBase, simplify)
+  packagesIn <- packages
+  packages <- packages[!isBase]
   if (length(packages)) {
-    which <- depsImpsSugsLinksToWhich(depends, imports, suggests, linkingTo, which)
     log <- tempfile2(fileext = ".txt")
     withCallingHandlers(
       deps <- pakPkgDep(packages, which, simplify, includeSelf, includeBase, keepVersionNumber,
@@ -142,11 +144,34 @@ pkgDep <- function(packages,
       }
     )
   } else {
-    deps <- toPkgDepDT(packages)
+    deps <- if (length(baseDeps)) list() else toPkgDepDT(packages)
     # names(deps) <- unlist(deps)
+  }
+  if (length(baseDeps)) { # in the order asked for
+    deps <- c(deps, baseDeps)
+    deps <- deps[c(intersect(packagesIn, names(deps)), setdiff(names(deps), packagesIn))]
   }
 
   return(deps)
+}
+
+# pkgDep() for base packages, built as pakPkgDep() builds any other package's entry: the package
+# itself (if includeSelf) and its dependencies of type `which`, sorted by name; then, as there,
+# every base package is dropped unless includeBase, so the entry is empty by default.
+# simplify = TRUE gives package names, otherwise a data.table with `package` and `packageFullName`.
+pkgDepBase <- function(packages, which, recursive, includeSelf, includeBase, simplify) {
+  if (!length(packages)) return(list())
+  db <- installed.packages(lib.loc = .Library, priority = "base")
+  wh <- intersect(unlist(which), c("Depends", "Imports", "LinkingTo", "Suggests"))
+  out <- lapply(setNames(packages, packages), function(p) {
+    pkg <- extractPkgName(p)
+    d <- unlist(tools::package_dependencies(pkg, db = db, which = wh, recursive = recursive))
+    full <- c(if (includeSelf) p, setdiff(d, c("R", pkg)))
+    full <- full[order(extractPkgName(full), method = "radix")] # C locale, as setorderv() in pakPkgDep()
+    if (!includeBase) full <- character()
+    if (simplify %in% TRUE) full else data.table(package = extractPkgName(full), packageFullName = full)
+  })
+  out
 }
 
 # saveNamesLabel <- function(pkgDT) {

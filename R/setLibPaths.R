@@ -75,30 +75,8 @@ setLibPaths <- function(libPaths, standAlone = TRUE,
   if (!is.null(updateRprofile)) {
     setLibPathsUpdateRprofile(libPaths, standAlone, updateRprofile, verbose = verbose)
   }
-  gte4.1 <- isTRUE(getRversion() >= "4.1")
-  if (gte4.1) { # now correct behaviour; remaining parts unnecessary
-    ## to avoid triggering warning on R < 4.1
-    do.call(.libPaths, list(
-      new = libPaths,
-      if (gte4.1) include.site <- !standAlone
-    ))
-    return(oldLibPaths)
-  }
-
-  # libPaths <- checkPath(normPath(libPaths), create = TRUE)#, mustWork = TRUE)
-  shim_fun <- .libPaths
-  shim_env <- new.env(parent = environment(shim_fun))
-  if (isTRUE(standAlone)) {
-    shim_env$.Library <- tail(.libPaths(), 1)
-  } else {
-    shim_env$.Library <- .libPaths()
-  }
-  shim_env$.Library.site <- character()
-
-  environment(shim_fun) <- shim_env
-  shim_fun(unique(libPaths))
-  message(".libPaths() is now: ", paste(.libPaths(), collapse = ", "))
-  return(invisible(oldLibPaths))
+  .libPaths(new = libPaths, include.site = !standAlone)
+  return(oldLibPaths)
 }
 
 setLibPathsUpdateRprofile <- function(libPaths, standAlone = TRUE, updateRprofile = NULL,
@@ -243,20 +221,7 @@ setLibPathsBlockCode <- c(
   "{",
   "    .oldLibPaths <- .libPaths()",
   "    if (!dir.exists(._libPaths[1])) dir.create(._libPaths[1], recursive = TRUE)",
-  "    gte4.1 <- isTRUE(getRversion() >= \"4.1\")",
-  "    if (gte4.1) {",
-  "        do.call(.libPaths, list(new = ._libPaths, include.site = !._standAlone))",
-  "    }",
-  "    .shim_fun <- .libPaths",
-  "    .shim_env <- new.env(parent = environment(.shim_fun))",
-  "    if (isTRUE(._standAlone)) {",
-  "        .shim_env$.Library <- utils::tail(.libPaths(), 1)",
-  "    } else {",
-  "        .shim_env$.Library <- .libPaths()",
-  "    }",
-  "    .shim_env$.Library.site <- character()",
-  "    environment(.shim_fun) <- .shim_env",
-  "    .shim_fun(unique(._libPaths))",
+  "    .libPaths(new = ._libPaths, include.site = !._standAlone)",
   "    message(\".libPaths() is now: \", paste(.libPaths(), collapse = \", \"))",
   "}"
 )
