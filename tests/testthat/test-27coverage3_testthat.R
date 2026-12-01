@@ -699,21 +699,24 @@ test_that("setLinuxBinaryRepo puts the Posit binary repo ahead of CRAN, keeping 
 # ---------------------------------------------------------------------------
 test_that("pkgDep2 asks for first-order deps, then the recursive deps of each", {
   calls <- list()
-  local_mocked_bindings(pkgDep = function(packages, recursive, simplify = TRUE, ...) {
-    calls[[length(calls) + 1]] <<- list(packages = packages, recursive = recursive)
+  local_mocked_bindings(pkgDep = function(packages, recursive, simplify = TRUE, includeSelf = TRUE, ...) {
+    calls[[length(calls) + 1]] <<- list(packages = packages, recursive = recursive, includeSelf = includeSelf)
     if (isFALSE(recursive)) list(top = c("d1", "d2")) else list(c(packages, paste0(packages, "Dep")))
   }, .package = "Require")
 
   out <- pkgDep2("top")
-  expect_identical(calls[[1]], list(packages = "top", recursive = FALSE))
-  expect_identical(calls[[2]], list(packages = c("d1", "d2"), recursive = TRUE))
+  ## the package itself is not one level in; it was, so its whole tree was one of the entries
+  expect_identical(calls[[1]], list(packages = "top", recursive = FALSE, includeSelf = FALSE))
+  expect_identical(calls[[2]], list(packages = c("d1", "d2"), recursive = TRUE, includeSelf = TRUE))
   expect_identical(out, list(top = list(c("d1", "d2", "d1Dep", "d2Dep"))))
 })
 
 test_that("pkgDepIfDepRemoved works out what goes when a direct dependency is dropped", {
   ## pkg depends on a, b, c; `shared` is needed by a and b, `onlyA` only by a
   local_mocked_bindings(pkgDep2 = function(...) {
-    list("a (>= 1.0)" = c("a (>= 1.0)", "shared", "onlyA"), b = c("b", "shared"), c = "c")
+    ## a list per package asked for, as pkgDep2 gives; this mock was the inner list alone,
+    ## which is how pkgDepIfDepRemoved() reading the outer list as the direct dependencies went unseen
+    list(pkg = list("a (>= 1.0)" = c("a (>= 1.0)", "shared", "onlyA"), b = c("b", "shared"), c = "c"))
   }, .package = "Require")
 
   out <- pkgDepIfDepRemoved("pkg", depsRemoved = "a")
@@ -729,7 +732,9 @@ test_that("pkgDepIfDepRemoved works out what goes when a direct dependency is dr
 
 test_that("pkgDepIfDepRemoved's IfRemoved lists what each direct dependency alone brings in", {
   local_mocked_bindings(pkgDep2 = function(...) {
-    list("a (>= 1.0)" = c("a (>= 1.0)", "shared", "onlyA"), b = c("b", "shared"), c = "c")
+    ## a list per package asked for, as pkgDep2 gives; this mock was the inner list alone,
+    ## which is how pkgDepIfDepRemoved() reading the outer list as the direct dependencies went unseen
+    list(pkg = list("a (>= 1.0)" = c("a (>= 1.0)", "shared", "onlyA"), b = c("b", "shared"), c = "c"))
   }, .package = "Require")
   out <- pkgDepIfDepRemoved("pkg", depsRemoved = "a")
   ## dropping a takes onlyA with it; `shared` stays because b still needs it

@@ -618,7 +618,8 @@ pkgDepIfDepRemoved <-
            depsRemoved = character(),
            verbose = getOption()) {
     if (length(pkg)) {
-      p2 <- pkgDep2(pkg, recursive = TRUE)
+      # pkgDep2 gives a list per package in `pkg`; one level in are its direct dependencies
+      p2 <- unlist(unname(pkgDep2(pkg, recursive = TRUE)), recursive = FALSE)
       p2 <-
         Map(p = p2, nam = names(p2), function(p, nam) {
           setdiff(p, nam)
@@ -1257,7 +1258,8 @@ pkgDep2 <- function(...) {
   forms <- formals(pkgDep)
   if (is.null(dots$simplify)) dots$simplify <- forms$simplify
   # dots$simplify <- FALSE
-  deps <- do.call(pkgDep, dots)
+  # one level in is the direct dependencies, without the package itself
+  deps <- do.call(pkgDep, modifyList(dots, list(includeSelf = FALSE)))
   dots[[1]] <- NULL
   dots$recursive <- TRUE
   if (isTRUE(dots$simplify %in% FALSE)) {
