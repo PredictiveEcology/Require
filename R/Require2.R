@@ -1,19 +1,19 @@
 utils::globalVariables(c(
-  ".", "..apCachedCols", "..cols", "..cols3", "..colsHere", "..colsToKeep", "..keepCols1",
+  ".", "..apCachedCols", "..by", "..cols", "..cols3", "..colsHere", "..colsToKeep", "..keepCols1",
   ".GRP", "Account", "Additional_repositories", "availableVersionOKthisOne",
   "binOrSrc", "bothDepAndOrig", "Branch", "comp", "depOrOrig",
   "DESCFile", "EqualsDoesntViolate", "forceInstall", "getOptions",
-  "GitSubFolder", "GTDoesntViolate", "hasEqualsAndInequals", "hasGTAndInequals",
+  "GitSubFolder", "hasEqualsAndInequals",
   "hasHEAD", "hasInequality", "hasSubFolder", "hasVers", "hasVersionsToCompare",
   "haveLocal", "i.localFile", "i.VersionOnRepos", "ineq", "installed",
   "installedVersionOK", "installSafeGroups", "isBinaryInstall",
-  "isEquals", "isGT", "keep44", "keep55", "keepBasedOnRedundantInequalities",
+  "isEquals", "keep44", "keep55", "keepBasedOnRedundantInequalities",
   "keepCols3", "keepCols4", "keepCols5", "keepForUpdate", "LibPath", "loadOrder",
   "localFile", "mayNeedSwitchToSrc", "needInstall", "needKeep", "newLocalFile",
   "oppositeInequals", "ord", "ordB", "PackageUrl", "parentPackage", "parentVersionQueried",
   "repo", "Repo", "Repository", "SHAonGH", "SHAonLocal", "verbose",
   "Version", "VersionOK", "VersionOnRepos", "versionSpec", "versionToKeep",
-  "violation", "violation2", "violationsDoubleInequals", "whArchive"
+  "violation", "violationsDoubleInequals", "whArchive"
 ))
 
 #' Rerun-safe (idempotent) install and load packages, optionally with specific versions
@@ -381,7 +381,7 @@ Require <- function(packages,
   if (NROW(packages)) {
     repos <- getCRANrepos(repos, ind = 1)
 
-    basePkgsToLoad <- packages[packages %in% .basePkgs]
+    basePkgsToLoad <- packages[extractPkgName(packages) %in% .basePkgs]
 
     # `install = FALSE` means: don't reach CRAN/GitHub to install or update --
     # just load whatever is already installed. Dependency resolution (via pak
@@ -393,7 +393,8 @@ Require <- function(packages,
     skipDepResolution <- isFALSE(install)
 
     if (skipDepResolution) {
-      pkgDT <- toPkgDTFull(packages)
+      # no base packages, as from pakDepsToPkgDT: they are added back below
+      pkgDT <- toPkgDTFull(packages[!extractPkgName(packages) %in% .basePkgs])
     } else {
       # Pass repos to pak via options(repos): pak's remote() subprocess copies
       # getOption("repos") into the subprocess environment. IMPORTANT LIMITATION:
@@ -516,12 +517,6 @@ Require <- function(packages,
         # falls back to it if the network turns out to be down.
         useCacheShortcut <- isTRUE(getOption("Require.offlineMode"))
         if (useCacheShortcut) {
-          if (!isTRUE(getOption("Require.offlineMode"))) {
-            messageVerbose("All requested packages are in the pak ",
-                           "download cache; installing from cache ",
-                           "(no metadata refresh, no network)",
-                           verbose = verbose, verboseLevel = 1)
-          }
           pkgDT <- pakOfflineInstall(pkgDT, libPaths = libPaths, verbose = verbose)
         } else {
           pkgDT <- pakInstallFiltered(pkgDT, libPaths = libPaths, repos = repos,
@@ -656,9 +651,6 @@ Require <- function(packages,
     names(out) <- packagesDT[["packageFullName"]]
 
     if (verbose >= 2 || returnDetails %in% TRUE) {
-      if (is.null(require)) {
-        out <- character()
-      }
       attr(out, "Require") <- pkgDT[]
     }
   } else {
@@ -1318,7 +1310,6 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
 
 
   set(pkgDT, NULL, "isEquals", pkgDT[["inequality"]] == "==")
-  pkgDT[,  oppositeInequals := any(grepl("<", inequality)) & any(grepl(">", inequality)), by = "Package"]
   pkgDT[, hasEqualsAndInequals := any(isEquals %in% TRUE) && any(isEquals %in% FALSE), by = "Package"]
 
   if (any(pkgDT$hasEqualsAndInequals)) {
@@ -1341,38 +1332,6 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
     ]
     set(pkgDT, which(pkgDT$isEquals %in% TRUE & pkgDT$hasEqualsAndInequals %in% FALSE), "EqualsDoesntViolate", TRUE)
     pkgDT[, violation := if (any(isEquals %in% TRUE) && all(!EqualsDoesntViolate %in% TRUE)) {
-      TRUE
-    } else {
-      FALSE
-    },
-    by = "Package"
-    ]
-
-    set(pkgDT, NULL, "isGT", pkgDT[["inequality"]] == ">")
-    pkgDT[, hasGTAndInequals := any(isGT %in% TRUE) && any(isGT %in% FALSE), by = "Package"]
-    pkgDT[hasGTAndInequals %in% TRUE, GTDoesntViolate := {
-      compareVersion3(.N, isGT, versionSpec, inequality)
-      # out <- rep(NA, length = .N)
-      # wh <- which(isGT)
-      # whNot <- which(!isGT)
-      # if (length(wh)) {
-      #   out[wh] <- try(unlist(Map(verSpec = versionSpec[wh], function(verSpec) {
-      #     withCallingHandlers(
-      #       all(compareVersion2(versionSpec[whNot], verSpec, inequality[wh]))
-      #       , warning = function(w)
-      #     )
-      #   })))
-      #   if (is(out, "try-error")) {
-      #     browserDeveloper("Error 844; please contact developer")
-      #   }
-      #   out
-      # }
-      # out
-    },
-    by = "Package"
-    ]
-
-    pkgDT[, violation2 := if (any(isGT %in% TRUE) && all(GTDoesntViolate %in% FALSE)) {
       TRUE
     } else {
       FALSE
@@ -1415,36 +1374,6 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
       }
     }
 
-    if (any(pkgDT$violation2 %in% TRUE)) {
-      messageVerbose(green(
-        .txtFollowingPkgsVersionCantBeMet,
-        "keeping the newer version: "
-      ), verbose = verbose, verboseLevel = 1)
-      cols <- c("Package", "packageFullName", "versionSpec")
-      cols2 <- setdiff(cols, "packageFullName")
-      cols3 <- c(cols, "versionToKeep")
-      violationsDF <- pkgDT[violation2 %in% TRUE & !is.na(versionSpec), ..cols]
-      # can't use setorderv on versions b/c stored as character vector
-      orderVersions <- order(violationsDF[[cols2[1]]],
-                             package_version(violationsDF[[cols2[[2]]]]),
-                             decreasing = TRUE)
-      violationsDF <- violationsDF[orderVersions,]
-      violationsDF <- violationsDF[, versionToKeep := {
-        ver <- rep("", length = .N)
-        ver[1] <- versionSpec[1]
-        ver
-      }, by = "Package"][, ..cols3]
-      messageDF(verbose = verbose, verboseLevel = 1, violationsDF)
-      if (grepl("remove|rm", ifViolation[1])) {
-        ## Capture the rejected `==` rows BEFORE filtering so we can pin
-        ## survivors to the minimum that satisfies the surviving
-        ## inequality. Symmetric with the violation block above.
-        rm <- pkgDT[!(violation2 %in% TRUE & !inequality %in% "==" | violation2 %in% FALSE)]
-        pkgDT <- pkgDT[violation2 %in% TRUE & !inequality %in% "==" | violation2 %in% FALSE]
-        .pinSurvivorToMinimumAfterExactReject(pkgDT, rm)
-      }
-    }
-
     pkgDT[, keepCols3 := if (any(isEquals %in% TRUE) && any(EqualsDoesntViolate %in% TRUE)) {
       .I[isEquals %in% TRUE & EqualsDoesntViolate %in% TRUE][1]
     } else {
@@ -1455,15 +1384,14 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
 
     pkgDT <- pkgDT[unique(keepCols3)]
 
-    # get rid of the GT if they are TRUE
-    pkgDT[, remove := (isGT %in% TRUE & GTDoesntViolate %in% TRUE)]
-    if (any(pkgDT$remove))
-      pkgDT <- pkgDT[!remove %in% TRUE]
-
-
     set(pkgDT, NULL, c("isEquals", "hasEqualsAndInequals", "EqualsDoesntViolate", "keepCols3"), NULL)
   }
 
+  # two minimums (or two maximums) for a package: keep the stronger one
+  pkgDT <- keepStrongestBounds(pkgDT)
+
+  # after the block above: it can remove the `<` or the `>` rows of a package
+  pkgDT[,  oppositeInequals := any(grepl("<", inequality)) & any(grepl(">", inequality)), by = "Package"]
   if (any(pkgDT$oppositeInequals)) {
     whOppositeInequals <- which(pkgDT$oppositeInequals)
     pkgDT[whOppositeInequals,
@@ -1509,6 +1437,12 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
            pkgDT$inequality %in% ">=" &
            !is.na(pkgDT$versionSpec) &
            nzchar(pkgDT$versionSpec)
+  ## not when a maximum the package also has rules that version out
+  for (i in which(toPin)) {
+    isMax <- pkgDT$Package == pkgDT$Package[i] & grepl("<", pkgDT$inequality)
+    if (any(isMax) && !all(compareVersion2(pkgDT$versionSpec[i], pkgDT$versionSpec[isMax], pkgDT$inequality[isMax])))
+      toPin[i] <- FALSE
+  }
   if (!any(toPin)) return(invisible(pkgDT))
   pkgDT[which(toPin), `:=`(
     inequality = "==",
@@ -1531,23 +1465,28 @@ detectDoubleInequalsViolations <- function(inequality, versionSpec, N) {
   }
 }
 
-compareVersion3 <- function(.N, isGT, versionSpec, inequality) {
-  out <- rep(NA, length = .N)
-  wh <- which(isGT)
-  whNot <- which(!isGT)
-  if (length(wh)) {
-    out[wh] <-
-      unlist(
-        Map(verSpec = versionSpec[wh], function(verSpec) {
-          all(compareVersion2(versionSpec[whNot], verSpec, inequality[whNot]))
-        })
-      )
-    if (is(out[wh], "try-error")) {
-      browserDeveloper("Error 844; please contact developer")
+# Of the minimums (`>`, `>=`) a package has, keep only the strongest: the highest version,
+# and `>` over `>=` at the same version; likewise the lowest of its maximums (`<`, `<=`).
+# A GitHub ref and a CRAN ref of a package are compared separately.
+keepStrongestBounds <- function(pkgDT) {
+  by <- intersect(c("Package", "repoLocation"), names(pkgDT))
+  keep <- rep(TRUE, NROW(pkgDT))
+  for (dir in c(">", "<")) {
+    sgn <- if (dir == ">") 1L else -1L
+    isBound <- pkgDT[["inequality"]] %in% paste0(dir, c("", "=")) &
+      grepl("^[0-9]", pkgDT[["versionSpec"]])
+    if (sum(isBound) < 2) next
+    grp <- do.call(paste, c(as.list(pkgDT[, ..by]), sep = "\r"))
+    for (rows in split(which(isBound), grp[isBound])) {
+      best <- rows[1]
+      for (i in rows[-1]) {
+        cmp <- sgn * utils::compareVersion(pkgDT$versionSpec[i], pkgDT$versionSpec[best])
+        if (cmp > 0 || (cmp == 0 && pkgDT$inequality[i] == dir)) best <- i
+      }
+      keep[setdiff(rows, best)] <- FALSE
     }
-    out
   }
-  out
+  pkgDT[keep]
 }
 
 #' Collapse redundant package specifications
@@ -2380,6 +2319,8 @@ matchWithOriginalPackages <- function(pkgDT, packages) {
     # so callers receive a clean logical vector (not NA or logical(0)).
     if ("require" %in% names(packagesDT))
       set(packagesDT, which(is.na(packagesDT$require)), "require", FALSE)
+  } else {
+    set(packagesDT, NULL, "packageFullName", pkgDT[["packageFullName"]])
   }
   unique(packagesDT)[]
 }
