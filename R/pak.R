@@ -554,17 +554,6 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
 
   packagesOrig <- packages
 
-  useCache <- FALSE
-  if (useCache) {
-    depsList <- get0("depsList", envir = pakEnv())
-    haveAlready <- NULL
-    if (!is.null(depsList)) {
-      haveAlready <- match(packages, names(depsList)) |> na.omit()
-      packages <- packages[-haveAlready]
-    }
-
-  }
-
   deps <- Map(pkg1 = packages, function(pkg1) {
     reposOrig <- getOption("repos")
     on.exit({
@@ -670,18 +659,6 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
 
   }
   )
-
-  if (useCache) {
-
-    if (!is.null(haveAlready)) {
-      newList <- Map(x = packagesOrig, function(x) list())
-      newList[names(depsList)] <- depsList
-      if (NROW(deps))
-        newList[-haveAlready] <- deps
-      deps <- newList
-    }
-    assign("depsList", deps, envir = pakEnv())
-  }
 
   hasDeps <- lengths(deps) > 0
   if (simplify %in% TRUE && any(hasDeps)) {

@@ -114,16 +114,6 @@ test_that("a rejected `==` pin against a strict `>` floor is not pinned to the e
   expect_identical(dt$inequality, c("==", ">", ">="))
 })
 
-test_that("compareVersion3 flags each `>` row by whether the other rows already imply it", {
-  f <- Require:::compareVersion3
-  ## `> 1.0` is implied by `>= 2.0` but not by `>= 0.5`, so not by all
-  expect_identical(f(3, c(TRUE, FALSE, FALSE), c("1.0", "2.0", "0.5"), c(">", ">=", ">=")),
-                   c(FALSE, NA, NA))
-  expect_identical(f(2, c(TRUE, FALSE), c("1.0", "2.0"), c(">", ">=")), c(TRUE, NA))
-  ## no `>` row: nothing to flag
-  expect_identical(f(2, c(FALSE, FALSE), c("1.0", "2.0"), c(">=", ">=")), c(NA, NA))
-})
-
 # ---------------------------------------------------------------------------
 # .onLoad / .onAttach
 # ---------------------------------------------------------------------------
@@ -378,13 +368,6 @@ test_that("pkgDepDBFilename lives in Require's bookkeeping dir", {
   expect_identical(Require:::pkgDepDBFilename(),
                    file.path(Require:::.requirePkgInfoDir(), "pkgDepDB.rds"))
   expect_true(startsWith(Require:::pkgDepDBFilename(), normPath(cache)))
-})
-
-test_that("packageFullName builds 'pkg (ineq ver)' or 'acct/pkg@sha' from snapshot columns", {
-  df <- data.frame(Package = c("a", "b", "c"), Version = c("1.0", "2.0", NA),
-                   inequality = c(">=", NA, NA),
-                   Repo = c(NA, "b", ""), Account = c(NA, "acct", NA), SHAonGH = c(NA, "abc", NA))
-  expect_identical(Require:::packageFullName(df), c("a (>=1.0)", "acct/b@abc", "c"))
 })
 
 test_that("isBinary recognises Linux binary file names, and a binary repo", {
@@ -749,8 +732,8 @@ test_that("detachAll unloads what it can and codes the result 1 / 2 / 3", {
   withr::defer(try(unloadNamespace("stats4"), silent = TRUE))
   local_mocked_bindings(
     pkgDep = function(...) list(),
-    pkgDepTopoSortMemoise = function(pkgs, reverse = FALSE, ...) {
-      if (isTRUE(reverse)) character() else stats::setNames(vector("list", length(pkgs)), pkgs)
+    pkgDepTopoSortMemoise = function(packages, reverse = FALSE, ...) {
+      if (isTRUE(reverse)) character() else stats::setNames(vector("list", length(packages)), packages)
     }, .package = "Require")
 
   out <- Require:::detachAll(c("stats4", "notInstalledPkgXYZ", "data.table", "rlang"),

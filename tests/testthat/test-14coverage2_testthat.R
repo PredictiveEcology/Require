@@ -28,11 +28,6 @@ test_that("envs.R environment accessors", {
   Require:::envPkgDepArchiveDetailsInnerCreate()
   a <- Require:::envPkgDepArchiveDetailsInner()
   testthat::expect_true(is.environment(a))
-
-  # envPkgDepDESCFileCreate / envPkgDepDESCFile
-  Require:::envPkgDepDESCFileCreate()
-  df <- Require:::envPkgDepDESCFile()
-  testthat::expect_true(is.environment(df))
 })
 
 # ---------------------------------------------------------------------------

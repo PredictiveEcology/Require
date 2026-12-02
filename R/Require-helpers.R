@@ -81,19 +81,7 @@ parseGitHub <- function(pkgDT, verbose = getOption("Require.verbose")) {
 #' @rdname DESCRIPTION-helpers
 #' @param file A file path to a DESCRIPTION file
 DESCRIPTIONFileVersionV <- function(file, purge = getOption("Require.purge", FALSE)) {
-  if (is.null(envPkgDepDESCFile())) purge <- dealWithCache(purge, checkAge = FALSE)
   out <- lapply(file, function(f) {
-    out <- if (!is.null(envPkgDepDESCFile())) {
-      if (purge && length(f) == 1) suppressWarnings(rm(f, envir = envPkgDepDESCFile()))
-      if (length(f) == 1) {
-        get0(f, envir = envPkgDepDESCFile())
-      } else {
-        f
-      }
-    } else {
-      NULL
-    }
-
     if (isTRUE(any(file.exists(f))))
       lines <- readLinesWithHandlers(f)
     else
@@ -119,9 +107,6 @@ DESCRIPTIONFileVersionV <- function(file, purge = getOption("Require.purge", FAL
     })
     out <- gsub("Version: ", "", vers_line)
     if (length(out) == 0) out <- NA
-    if (length(f) == 1) {
-      assign(f, out, envir = envPkgDepDESCFile())
-    }
     out
   })
   unlist(out)
@@ -559,11 +544,11 @@ available.packagesCached <- function(repos, purge, verbose = getOption("Require.
   }
 
   reposNoHttp <- gsub("^https*:*/*/*", "", repos)
-  reposShort <- paste(substr(unlist(lapply(strsplit(reposNoHttp, "//"), function(x) {
+  reposShort <- paste(unlist(lapply(strsplit(reposNoHttp, "//"), function(x) {
     tryCatch(x[[1]], silent = TRUE,
              error = function(e) tryCatch(getOption("repos"), silent = TRUE,
                                           error = function(f) "unknown"))
-    })), 1, 20), collapse = "_")
+    })), collapse = "_")
   typesShort <- paste(unlist(lapply(strsplit(types, "//"), function(x) x[[1]])), collapse = "_")
   objNam <- paste0("availablePackages", "_", reposShort, "_", typesShort)
   # existsObjNam <- exists(objNam, envir = pkgDepEnv())
@@ -717,14 +702,14 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
   allLoaded <- loadedNamespaces()
   # si <- sessionInfo() # sessionInfo can't handle Require when loaded with load_all, under some conditions
   # allLoaded <- c(names(si$otherPkgs), names(si$loadedOnly))
-  others <- pkgDepTopoSortMemoise(pkgs = pkgs, deps = allLoaded, reverse = TRUE, verbose = verbose, purge = FALSE)
+  others <- pkgDepTopoSortMemoise(packages = pkgs, deps = allLoaded, reverse = TRUE, verbose = verbose, purge = FALSE)
   names(others) <- others
   depsToUnload <- c(others, depsToUnload)
   depsToUnload <- depsToUnload[!duplicated(depsToUnload)]
   depsToUnload <- setdiff(depsToUnload, dontTry)
 
   if (length(depsToUnload) > 0) {
-    out <- if (isTRUE(doSort)) pkgDepTopoSortMemoise(pkgs = depsToUnload, purge = FALSE) else NULL
+    out <- if (isTRUE(doSort)) pkgDepTopoSortMemoise(packages = depsToUnload, purge = FALSE) else NULL
     pkgs <- rev(c(names(out), pkgs))
   }
   pkgs <- extractPkgName(pkgs)
@@ -744,7 +729,8 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
     dontTry <- c(dontTry, dontTryExtra)
   }
 
-  dontTry <- unique(c(.RequireDependenciesNoBase, "covr", dontTry))
+  # nor the packages R attaches at startup: unloadNamespace() detaches one, then fails as others import it
+  dontTry <- unique(c(.RequireDependenciesNoBase, "base", getOption("defaultPackages"), "covr", dontTry))
   didntDetach <- intersect(dontTry, pkgs)
   pkgs <- setdiff(pkgs, dontTry)
   dontNeedToUnload <- logical()
@@ -1483,25 +1469,6 @@ checkHEAD <- function(pkgDT) {
     set(pkgDT, NULL, hasHEADtxt, grepl(HEADgrepWithParentheses, pkgDT$packageFullName))
   }
   pkgDT
-}
-
-packageFullName <- function(pkgDT) {
-  inequality <- if (is.null(pkgDT[["inequality"]])) "==" else pkgDT[["inequality"]]
-  if (all(colnames(pkgDT) %in% c("GithubRepo", "GithubUsername"))) {
-    ifelse(!is.na(pkgDT$GithubRepo) & nzchar(pkgDT$GithubRepo),
-           paste0(pkgDT$GithubUsername, "/", pkgDT$Package, "@", pkgDT$GithubSHA1),
-           paste0(pkgDT$Package, ifelse(is.na(pkgDT$Version) | is.na(pkgDT$inequality),
-                                        "", paste0(" (", inequality, pkgDT$Version, ")")
-           ))
-    )
-  } else {
-    ifelse(!is.na(pkgDT$Repo) & nzchar(pkgDT$Repo),
-           paste0(pkgDT$Account, "/", pkgDT$Package, "@", pkgDT$SHAonGH),
-           paste0(pkgDT$Package, ifelse(is.na(pkgDT$Version) | is.na(pkgDT$inequality),
-                                        "", paste0(" (", inequality, pkgDT$Version, ")")
-           ))
-    )
-  }
 }
 
 gitHubFileUrl <- function(hasSubFolder, Branch, GitSubFolder, Account, Repo, filename) {

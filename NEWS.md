@@ -24,6 +24,16 @@
 
 ## Bug fixes
 
+* An exact version together with a minimum and a maximum for the same package, e.g. `c("pkg (==2.0)", "pkg (>=1.0)", "pkg (<=3.0)")`, no longer stops `Require()` with "invalid argument type". The exact version is kept when it meets both; otherwise it is dropped as before.
+* An exact version and a strict minimum at that same version, `c("pkg (==1.0)", "pkg (>1.0)")`, now keep `pkg (>1.0)`; both were dropped, so the package was left out of the install without a message.
+* Of two minimum versions for a package, e.g. `pkg (>2.0)` and `pkg (>=2.0)`, or two maximums, only the stronger is kept; both were kept, and the weaker one could be the one used. An exact version (`==`) that breaks a minimum or maximum is dropped and the inequality kept, with a message, as before; a `>=` kept that way is still pinned to its version, but no longer when a maximum rules that version out.
+* A base package asked for with a version, e.g. `Require("stats4 (>= 4.0)")`, is now loaded; it was not, and its result was `NA`.
+* The cleanup the examples run at the end now deletes only Require's folder in the user cache directory (`tools::R_user_dir("Require", "cache")`); it deleted every package's folder there.
+* `Require()` now always names its result with the packages asked for, as documented. The names were missing whenever each package asked for was found under exactly the name given, e.g. `Require("data.table")`.
+* `Require(install = FALSE)` on a base package, e.g. `Require("stats", install = FALSE)`, returns one value for it; it returned a second one, `NA`.
+* `detachAll()` works again; since 2.0.0 it stopped with "argument "packages" is missing". It leaves alone the packages R attaches at startup, such as `utils`, which it would otherwise take off the search path.
+* `pkgDepTopoSort(reverse = TRUE, recursive = FALSE)` now gives the direct reverse dependencies; it stopped with "attempt to set an attribute on NULL".
+* The list of available packages is no longer shared, within a session, by two repositories whose urls start with the same 20 characters (after `https://`), such as two dated snapshots on one server. The second repository asked for got the first one's list, so `Require(upgrade = TRUE)` and exact-version (`==`) requests could be checked against the wrong repository's versions.
 * `pkgDep(recursive = FALSE)` now gives only the direct dependencies; the argument was ignored and the result was always recursive.
 * `pkgDep2()` gives an entry for each direct dependency only, as documented: it had one for every package in the tree, the package itself included. `pkgDepIfDepRemoved()` now reports what removing a dependency takes away; it read the package itself as the only direct dependency, so it never removed anything.
 * `pkgDep()` gives a base package an entry like any other package's, in the order asked for: empty by default, and with `includeBase = TRUE` the package and its base dependencies, read from R's own library. A base package was dropped from the result (or, alone, gave an empty `data.table` instead of a list), and with `includeBase = TRUE` it was sent to pak, which hung.

@@ -133,6 +133,7 @@ pkgDepTopoSort <- function(packages,
           sort(used)
         })
       }
+      revDeps
     } else {
       pkgDep(
         packages,
@@ -278,107 +279,61 @@ DESCRIPTIONFileDeps <-
            keepVersionNumber = TRUE,
            purge = getOption("Require.purge", FALSE),
            keepSeparate = FALSE) {
-    if (is.null(pkgDepEnv())) {
-      envPkgDepCreate()
-    }
-    if (is.null(envPkgDepDESCFile())) {
-      envPkgDepDESCFileCreate()
-    }
-    objName <- if (length(desc_path) == 1) {
-      paste0(
-        desc_path,
-        paste0(collapse = "_", which, "_", keepVersionNumber)
-      )
+    if (is.null(desc_path)) {
+      needed <- NULL
     } else {
-      grepPackage <- "Package *: *"
-      grepVersion <- "Version *: *"
-      suppressWarnings({
-        pkg <-
-          gsub(
-            grepPackage,
-            "",
-            grep(grepPackage, desc_path, value = TRUE)
-          )
-      })
-      suppressWarnings({
-        vers <-
-          gsub(
-            grepVersion,
-            "",
-            grep(grepVersion, desc_path, value = TRUE)
-          )
-      })
-      paste(pkg,
-        vers,
-        sep = "_",
-        paste0(which, "_", keepVersionNumber, collapse = "_")
-      )
-    }
-    if (isTRUE(length(objName) > 1) ||
-      isTRUE(any(!exists(objName, envir = envPkgDepDESCFile()))) ||
-      isTRUE(purge)) {
-      if (is.null(desc_path)) {
-        needed <- NULL
+
+      lines <- if (length(desc_path) == 1) {
+        # linesAll <- lapply(desc_path, read.dcf)
+        try(readLines(desc_path), silent = TRUE)
       } else {
-
-        lines <- if (length(desc_path) == 1) {
-          # linesAll <- lapply(desc_path, read.dcf)
-          try(readLines(desc_path), silent = TRUE)
-        } else {
-          lines <- desc_path
-        }
-        if (is(lines, "try-error")) {
-          stop("Cannot read the file: ", desc_path)
-        }
-        Sys.setlocale(locale = "C") # required to deal with non English characters in Author names
-        on.exit(Sys.setlocale(locale = ""))
-        sl <- list()
-        sl[["Depends"]] <- grep("^Depends: *", lines) # nolint
-        sl[["Suggests"]] <- grep("^Suggests: *", lines) # nolint
-        sl[["Imports"]] <- grep("^Imports: *", lines) # nolint
-        sl[["Linkingto"]] <- grep("^LinkingTo: *", lines) # nolint
-        sl[["Remotes"]] <- grep("^Remotes: *", lines) # nolint
-        sl[["colon"]] <- grep(": *", lines) # nolint
-        # sl[["Additional_repositories"]] <- grep("^Additional_repositories: *", lines) # nolint
-
-        which <-
-          paste0(toupper(substr(which, 1, 1)), substr(which, 2, 1e4))
-        which <- unique(which)
-        whichLower <- tolower(which)
-        needed <-
-          Map(#whLower = whichLower,
-              # wh = which, function(whLower, wh) {
-                wh = which, function(wh) {
-            if (length(sl[[wh]])) {
-              whEnd <- which(sl[["colon"]] %in% sl[[wh]]) + 1
-              whEnd <- if (length(sl[["colon"]]) < whEnd) {
-                length(lines)
-              } else {
-                (sl[["colon"]][whEnd] - 1)
-              }
-              allLines <- sl[[wh]]:whEnd # nolint
-              needs <- paste(lines[allLines], collapse = "")
-              needs <- gsub(paste0(wh, ": *"), "", needs)
-              needs <- strsplit(needs, split = ", *")
-              needs <-
-                gsub(" *$", "", needs[[1]]) # remove trailing spaces
-              if (isFALSE(keepVersionNumber)) {
-                needs <- trimVersionNumber(needs)
-              }
-              needs
-            }
-          })
-        if (length(objName) == 1) {
-          assign(objName, needed, envir = envPkgDepDESCFile())
-        }
+        lines <- desc_path
       }
-    } else {
+      if (is(lines, "try-error")) {
+        stop("Cannot read the file: ", desc_path)
+      }
+      Sys.setlocale(locale = "C") # required to deal with non English characters in Author names
+      on.exit(Sys.setlocale(locale = ""))
+      sl <- list()
+      sl[["Depends"]] <- grep("^Depends: *", lines) # nolint
+      sl[["Suggests"]] <- grep("^Suggests: *", lines) # nolint
+      sl[["Imports"]] <- grep("^Imports: *", lines) # nolint
+      sl[["Linkingto"]] <- grep("^LinkingTo: *", lines) # nolint
+      sl[["Remotes"]] <- grep("^Remotes: *", lines) # nolint
+      sl[["colon"]] <- grep(": *", lines) # nolint
+      # sl[["Additional_repositories"]] <- grep("^Additional_repositories: *", lines) # nolint
+
+      which <-
+        paste0(toupper(substr(which, 1, 1)), substr(which, 2, 1e4))
+      which <- unique(which)
+      whichLower <- tolower(which)
       needed <-
-        get(objName, envir = envPkgDepDESCFile())
+        Map(#whLower = whichLower,
+            # wh = which, function(whLower, wh) {
+              wh = which, function(wh) {
+          if (length(sl[[wh]])) {
+            whEnd <- which(sl[["colon"]] %in% sl[[wh]]) + 1
+            whEnd <- if (length(sl[["colon"]]) < whEnd) {
+              length(lines)
+            } else {
+              (sl[["colon"]][whEnd] - 1)
+            }
+            allLines <- sl[[wh]]:whEnd # nolint
+            needs <- paste(lines[allLines], collapse = "")
+            needs <- gsub(paste0(wh, ": *"), "", needs)
+            needs <- strsplit(needs, split = ", *")
+            needs <-
+              gsub(" *$", "", needs[[1]]) # remove trailing spaces
+            if (isFALSE(keepVersionNumber)) {
+              needs <- trimVersionNumber(needs)
+            }
+            needs
+          }
+        })
     }
     if (!keepSeparate) {
       needed <- unname(unlist(needed))
-      needed <- grep("^R[\\( ]", needed, value = TRUE, invert = TRUE)
+      needed <- grep(.grepR, needed, value = TRUE, invert = TRUE)
     }
     needed
   }
@@ -861,9 +816,6 @@ dealWithCache <- function(purge = TRUE,
   if (is.null(envPkgDepDeps()))
     envPkgDepDepsCreate()
 
-  if (is.null(envPkgDepDESCFile()))
-    envPkgDepDESCFileCreate()
-
   if (is.null(envPkgDepArchiveDetailsInner()))
     envPkgDepArchiveDetailsInnerCreate()
 
@@ -882,7 +834,6 @@ purgePkgDep <- function(purge) {
     envPkgDepCreate()
     envPkgDepGitHubSHACreate()
     envPkgDepDepsCreate()
-    envPkgDepDESCFileCreate()
     envPkgDepArchiveDetailsInnerCreate()
   }
   purge
@@ -974,7 +925,7 @@ pkgDepTopoSortMemoise <- function(...) {
     }
     ret <- NULL
     ss <- match.call(definition = fn)
-    pkg <- eval(ss$pkg, envir = parent.frame())
+    pkg <- eval(ss$packages, envir = parent.frame())
     hash <-
       sum(as.integer(serialize(
         object = pkg, ascii = TRUE, NULL
@@ -995,10 +946,10 @@ pkgDepTopoSortMemoise <- function(...) {
       inputs <- data.table::copy(dots)
       ret <- fn(...)
       pe[[fnName]][[hash]] <-
-        list(pe[[fnName]][[hash]], list(input = inputs, output = ret))
+        c(pe[[fnName]][[hash]], list(list(input = inputs, output = ret)))
     }
   } else {
-    ret <- fn(...)
+    ret <- pkgDepTopoSort(...)
   }
 
   return(ret)
