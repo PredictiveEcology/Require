@@ -702,8 +702,9 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
   allLoaded <- loadedNamespaces()
   # si <- sessionInfo() # sessionInfo can't handle Require when loaded with load_all, under some conditions
   # allLoaded <- c(names(si$otherPkgs), names(si$loadedOnly))
-  others <- pkgDepTopoSortMemoise(packages = pkgs, deps = allLoaded, reverse = TRUE, verbose = verbose, purge = FALSE)
-  names(others) <- others
+  # the loaded packages that depend on pkgs must be unloaded first
+  revDeps <- pkgDepTopoSortMemoise(packages = pkgs, reverse = TRUE, verbose = verbose, purge = FALSE)
+  others <- intersect(unlist(revDeps, use.names = FALSE), allLoaded)
   depsToUnload <- c(others, depsToUnload)
   depsToUnload <- depsToUnload[!duplicated(depsToUnload)]
   depsToUnload <- setdiff(depsToUnload, dontTry)

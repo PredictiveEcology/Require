@@ -566,3 +566,64 @@ test_that(".setupExample sets the options for the examples and returns the ones 
   expect_false(getOption("Require.RequirePkgCache"))
   expect_identical(old$opts, list(Ncpus = 7L, Require.RequirePkgCache = "somewhere"))
 })
+
+# ---------------------------------------------------------------------------
+# Require() result order / fillDefaults / pkgDepTopoSort(returnFull) / detachAll
+# ---------------------------------------------------------------------------
+test_that("Require() returns its result in the order the packages were asked for, base packages too", {
+  withr::local_options(Require.verbose = -2)
+  pkgs <- c("stats", "data.table", "tools", "utils")
+  ## the base packages came back after the others
+  expect_identical(names(Require(pkgs, install = FALSE)), pkgs)
+  expect_identical(names(Require(rev(pkgs), install = FALSE)), rev(pkgs))
+})
+
+test_that("fillDefaults fills only arguments with no default of their own", {
+  from <- function(a = 1, b = 2, ...) NULL
+  f <- function(a, b = 3, d, e = 4) {
+    Require:::fillDefaults(from)
+    list(a = a, b = b, e = e, dMissing = missing(d))
+  }
+  ## e, which `from` lacks, was set to NULL; b, which has its own default, was set to 2
+  expect_identical(f(), list(a = 1, b = 3, e = 4, dMissing = TRUE))
+  expect_identical(f(a = 5), list(a = 5, b = 3, e = 4, dMissing = TRUE))
+  ## a function with `...` stopped with "argument is missing, with no default";
+  ## a local function stopped with "object 'g' not found"
+  g <- function(a, ...) {
+    Require:::fillDefaults(from)
+    a
+  }
+  expect_identical(g(), 1)
+})
+
+test_that("pkgDepTopoSort(returnFull = FALSE) gives the dependencies in the set, with or without topoSort", {
+  d <- list(a = c("b", "x"), b = c("x", "y"), c = character())
+  for (ts in c(TRUE, FALSE)) {
+    out <- pkgDepTopoSort(names(d), deps = d, returnFull = FALSE, topoSort = ts)
+    ## with topoSort = FALSE every element was empty
+    expect_identical(out[["a"]], "b", info = paste("topoSort =", ts))
+    expect_identical(out[["b"]], character(), info = paste("topoSort =", ts))
+  }
+  expect_identical(pkgDepTopoSort(names(d), deps = d, returnFull = TRUE)[["a"]], c("b", "x"))
+})
+
+test_that("detachAll leaves alone the loaded packages that do not depend on it", {
+  for (p in c("stats4", "splines")) try(unloadNamespace(p), silent = TRUE)
+  skip_if(isNamespaceLoaded("stats4") || isNamespaceLoaded("splines"))
+  loadNamespace("stats4")
+  loadNamespace("splines")
+  withr::defer({
+    try(unloadNamespace("stats4"), silent = TRUE)
+    try(unloadNamespace("splines"), silent = TRUE)
+  })
+  local_mocked_bindings(
+    pkgDep = function(packages, ...) stats::setNames(lapply(packages, function(p) character()), packages),
+    .package = "Require")
+  localNoSavedTopoSort()
+  out <- Require:::detachAll("stats4", verbose = -2)
+  expect_identical(out[["stats4"]], 2)
+  expect_false(isNamespaceLoaded("stats4"))
+  ## every loaded package was taken as one that depends on stats4, and unloaded
+  expect_true(isNamespaceLoaded("splines"))
+  expect_false("splines" %in% names(out))
+})

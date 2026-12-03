@@ -203,11 +203,15 @@ fillDefaults <- function(fillFromFn, envir = parent.frame()) {
   # whFrame <- which(sapply(sys.frames(), function(en) identical(en, envir)))
   mc <- match.call(sys.function(whFrame), call = sys.call(whFrame))
   used <- names(mc)[-1]
-  forms <- formalArgs(eval(as.list(mc[1])[[1]]))
+  forms <- formals(sys.function(whFrame))
+  fromForms <- formals(fillFromFn)
+  noDefault <- function(x) identical(x, quote(expr = ))
   # miss <- setdiff(forms, used)
-  miss <- forms[!forms %in% used]
+  miss <- names(forms)[!names(forms) %in% used]
   for (m in miss) {
-    defVal <- eval(formals(fillFromFn)[[m]])
+    # only arguments with no default of their own, that fillFromFn has a default for
+    if (!noDefault(forms[[m]]) || !m %in% names(fromForms) || noDefault(fromForms[[m]])) next
+    defVal <- eval(fromForms[[m]])
     assign(m, defVal, envir = parent.frame())
   }
 }

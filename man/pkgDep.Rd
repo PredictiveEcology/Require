@@ -91,11 +91,10 @@ the top of the list.}
 R packages in \code{search()} will be appended to \code{packages}
 to allow those to also be identified}
 
-\item{returnFull}{Logical. Primarily useful when \code{reverse = TRUE}.
-If \code{TRUE}, then then all installed packages will be searched.
-If \code{FALSE}, the default, only packages that are currently in
-the \code{search()} path and passed in \code{packages} will be included
-in the possible reverse dependencies.}
+\item{returnFull}{Logical. If \code{TRUE}, the default, each list element holds
+all of that package's dependencies (or, with \code{reverse = TRUE}, all the
+installed packages that depend on it). If \code{FALSE}, it holds only those
+that are themselves in \code{packages}.}
 
 \item{recursive}{Logical. Should dependencies of dependencies be searched,
 recursively. NOTE: Dependencies of suggests will not be recursive. Default

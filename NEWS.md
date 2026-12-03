@@ -31,7 +31,9 @@
 * The cleanup the examples run at the end now deletes only Require's folder in the user cache directory (`tools::R_user_dir("Require", "cache")`); it deleted every package's folder there.
 * `Require()` now always names its result with the packages asked for, as documented. The names were missing whenever each package asked for was found under exactly the name given, e.g. `Require("data.table")`.
 * `Require(install = FALSE)` on a base package, e.g. `Require("stats", install = FALSE)`, returns one value for it; it returned a second one, `NA`.
-* `detachAll()` works again; since 2.0.0 it stopped with "argument "packages" is missing". It leaves alone the packages R attaches at startup, such as `utils`, which it would otherwise take off the search path.
+* `detachAll()` works again; since 2.0.0 it stopped with "argument "packages" is missing". It leaves alone the packages R attaches at startup, such as `utils`, which it would otherwise take off the search path. It unloads only the loaded packages that depend on the ones named; it unloaded every loaded package.
+* `Require()` returns its result in the order the packages were asked for; base packages, such as `stats`, came back out of order.
+* `pkgDepTopoSort(returnFull = FALSE)` gives each package's dependencies that are in the set also with `topoSort = FALSE`, where they were empty. Its documentation now says what it does.
 * `pkgDepTopoSort(reverse = TRUE, recursive = FALSE)` now gives the direct reverse dependencies; it stopped with "attempt to set an attribute on NULL".
 * The list of available packages is no longer shared, within a session, by two repositories whose urls start with the same 20 characters (after `https://`), such as two dated snapshots on one server. The second repository asked for got the first one's list, so `Require(upgrade = TRUE)` and exact-version (`==`) requests could be checked against the wrong repository's versions.
 * `pkgDep(recursive = FALSE)` now gives only the direct dependencies; the argument was ignored and the result was always recursive.
