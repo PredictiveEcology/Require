@@ -730,7 +730,8 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
     dontTry <- c(dontTry, dontTryExtra)
   }
 
-  # nor the packages R attaches at startup: unloadNamespace() detaches one, then fails as others import it
+  # nor the packages R attaches at startup, when named or reached as a dependency:
+  # unloadNamespace() detaches one, then fails as others import it, leaving it off the search path
   dontTry <- unique(c(.RequireDependenciesNoBase, "base", getOption("defaultPackages"), "covr", dontTry))
   didntDetach <- intersect(dontTry, pkgs)
   pkgs <- setdiff(pkgs, dontTry)
