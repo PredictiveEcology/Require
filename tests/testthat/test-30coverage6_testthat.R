@@ -424,7 +424,7 @@ test_that("pkgDepTopoSortMemoise works each set of arguments out once", {
 
 test_that("detachAll leaves the packages R attaches at startup alone", {
   withr::local_options(Require.verbose = -2)
-  ## everything loaded depends on utils and stats, so they come up as packages to unload
+  ## utils and stats come up as packages to unload, here as packages that depend on the one named
   local_mocked_bindings(
     pkgDep = function(...) list(),
     pkgDepTopoSortMemoise = function(packages, reverse = FALSE, ...) {
@@ -433,6 +433,9 @@ test_that("detachAll leaves the packages R attaches at startup alone", {
   out <- Require:::detachAll("notLoadedR5", verbose = -2)
   ## utils was taken off the search path, then failed to unload, so it stayed off
   expect_true(all(c("package:utils", "package:stats") %in% search()))
+  ## or named directly
+  out <- Require:::detachAll("utils", verbose = -2)
+  expect_true("package:utils" %in% search())
 })
 
 test_that("detachAll unloads a package", {
@@ -444,8 +447,7 @@ test_that("detachAll unloads a package", {
     pkgDep = function(packages, ...) stats::setNames(lapply(packages, function(p) character()), packages),
     .package = "Require")
   localNoSavedTopoSort()
-  ## everything else that is loaded stays
-  out <- Require:::detachAll("stats4", dontTry = setdiff(loadedNamespaces(), "stats4"), verbose = -2)
+  out <- Require:::detachAll("stats4", verbose = -2)
   expect_identical(out[["stats4"]], 2)
   expect_false(isNamespaceLoaded("stats4"))
 })
