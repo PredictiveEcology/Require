@@ -2322,7 +2322,9 @@ matchWithOriginalPackages <- function(pkgDT, packages) {
   } else {
     set(packagesDT, NULL, "packageFullName", pkgDT[["packageFullName"]])
   }
-  unique(packagesDT)[]
+  # in the order asked for: loading reorders pkgDT, and base packages were added at the end
+  packagesDT <- unique(packagesDT)
+  packagesDT[order(match(packagesDT[["Package"]], origPkgNames))]
 }
 
 

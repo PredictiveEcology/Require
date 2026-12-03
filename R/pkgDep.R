@@ -28,11 +28,10 @@ utils::globalVariables(
 #' @param useAllInSearch Logical. If `TRUE`, then all non-core
 #' R packages in `search()` will be appended to `packages`
 #' to allow those to also be identified
-#' @param returnFull Logical. Primarily useful when `reverse = TRUE`.
-#'   If `TRUE`, then then all installed packages will be searched.
-#'   If `FALSE`, the default, only packages that are currently in
-#'   the `search()` path and passed in `packages` will be included
-#'   in the possible reverse dependencies.
+#' @param returnFull Logical. If `TRUE`, the default, each list element holds
+#'   all of that package's dependencies (or, with `reverse = TRUE`, all the
+#'   installed packages that depend on it). If `FALSE`, it holds only those
+#'   that are themselves in `packages`.
 #'
 #' @inheritParams Require
 #' @export
@@ -151,9 +150,8 @@ pkgDepTopoSort <- function(packages,
   bb <- list()
 
   aa <- checkCircular(aa)
-  cc <- lapply(aa, function(x) {
-    character()
-  })
+  # the dependencies that are themselves in the set: what returnFull = FALSE returns
+  cc <- lapply(aa, function(x) intersect(extractPkgName(x), names(aa)))
   dd <- lapply(cc, function(x) {
     0
   })
