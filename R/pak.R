@@ -4114,18 +4114,18 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
           # "Error : ! error in pak subprocess"). Fall back to serial install:
           # each pak::pak(single_ref) call has a tiny dep graph that resolves
           # fine, and a failure on one ref no longer abort the rest.
+          # They join the deferred culprits, for the final phase's dependency
+          # ordering and retry passes: installed once each in the order given,
+          # a dependent tried before its dependency failed for good (BioSIM
+          # before J4R, LandR before pemisc).
           pkgsMissingFallback <- passList[match(missingNamesIter, passNames)]
           pkgsMissingFallback <- pkgsMissingFallback[!is.na(pkgsMissingFallback)]
-          pkgsMissingFallback <- .pakDropUnchangedFailures(
-            failMemo, pkgsMissingFallback, instNow, verbose)
-          .pakRecordFailures(failMemo, pkgsMissingFallback, instNow)
           messageVerbose(
             "identify-and-defer: ", length(missingNamesIter),
             " ref(s) still missing after iter ", iter,
             ", no parseable culprits; falling back to serial install",
             verbose = verbose, verboseLevel = 1)
-          pakResetSubprocess()
-          capturePak(pakSerialInstall(pkgsMissingFallback, libPaths[1], repos, verbose, cranDeps = cranDeps))
+          deferred <- c(deferred, pkgsMissingFallback)
           break
         }
 
