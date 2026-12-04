@@ -77,8 +77,10 @@ collect <- function(expr) {
 runInstall <- function(refs, handler, lib = withr::local_tempdir(.local_envir = parent.frame()),
                        verbose = 1, standAlone = TRUE, ..., envir = parent.frame()) {
   withr::local_options(Require.cloneFrom = FALSE, Require.offlineMode = FALSE, .local_envir = envir)
-  ## no archive is looked up unless the test gives one
-  log <- localFakePak(handler, lib, pakGetArchive = function(pkg2, ...) pkg2, ..., envir = envir)
+  ## no archive is looked up unless the test gives one. (Only one pakGetArchive is passed on: given
+  ## twice, the first mock was what was "restored", and it stayed for the rest of the test run.)
+  mocks <- utils::modifyList(list(pakGetArchive = function(pkg2, ...) pkg2), list(...))
+  log <- do.call(localFakePak, c(list(handler, lib), mocks, list(envir = envir)))
   res <- collect(Require:::pakInstallFiltered(
     installPlan(refs), libPaths = lib, repos = c(CRAN = "https://cloud.r-project.org"),
     standAlone = standAlone, verbose = verbose))

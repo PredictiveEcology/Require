@@ -86,7 +86,7 @@ envPkgCreate()
   # }
   .RequireDependencies <<- RequireDependencies()
   if (!isTRUE("pak" %in% .RequireDependencies)) {
-    .RequireDependencies <- c("Require", "callr", "data.table (>= 1.10.4)", "methods", "pak",
+    .RequireDependencies <<- c("Require", "callr", "data.table (>= 1.10.4)", "methods", "pak",
                               "processx", "tools", "utils")
   }
   .RequireDependenciesNoBase <<- extractPkgName(setdiff(.RequireDependencies, .basePkgs))

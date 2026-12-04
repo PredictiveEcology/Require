@@ -5,7 +5,7 @@ utils::globalVariables(c(
   "DESCFile", "EqualsDoesntViolate", "forceInstall", "getOptions",
   "GitSubFolder", "hasEqualsAndInequals",
   "hasHEAD", "hasInequality", "hasSubFolder", "hasVers", "hasVersionsToCompare",
-  "haveLocal", "i.localFile", "i.VersionOnRepos", "ineq", "installed",
+  "haveLocal", "i.localFile", "ineq", "installed",
   "installedVersionOK", "installSafeGroups", "isBinaryInstall",
   "isEquals", "keep44", "keep55", "keepBasedOnRedundantInequalities",
   "keepCols3", "keepCols4", "keepCols5", "keepForUpdate", "LibPath", "loadOrder",
@@ -805,11 +805,6 @@ whichToInstall <- function(pkgDT, install, verbose, libPaths = .libPaths()) {
   }
 
   set(pkgDT, NULL, "needInstall", c(.txtDontInstall, .txtInstall)[pkgDT$installedVersionOK %in% FALSE + 1])
-  whDontInstall <- pkgDT[["needInstall"]] %in% .txtDontInstall
-  if (any(whDontInstall & pkgDT$installedVersionOK %in% FALSE)) {
-    messageVerbose(messageCantInstallNoVersion(pkgDT[["packageFullName"]][whDontInstall]),
-                   verbose = verbose, verboseLevel = 1)
-  }
   if (identical(install, "force")) {
     askedByUser <- !is.na(pkgDT[["loadOrder"]])
     set(pkgDT, which(askedByUser), "needInstall", .txtInstall)
@@ -941,12 +936,9 @@ recordLoadOrder <- function(packages, pkgDT) {
   # same package.  Matching by Package name catches this.
   packagesWObaseNames <- extractPkgName(packagesWObase)
   wh <- pfn %in% packagesWObase | pkgDT[["Package"]] %in% packagesWObaseNames
-  out <- try(pkgDT[wh, loadOrder := seq(sum(wh))])
+  pkgDT[wh, loadOrder := seq(sum(wh))]
   pkgDT[, loadOrder := na.omit(unique(loadOrder))[1], by = "Package"]
 
-  if (is(out, "try-error")) {
-    browserDeveloper("Error 1253; please contact developer")
-  }
   pkgDT
 }
 
@@ -1009,11 +1001,6 @@ getVersionOnRepos <- function(pkgInstall, repos, purge, libPaths, type = getOpti
     set(pkgInstall, whHasVoR, "VersionOnRepos", pkgInstall[["VersionOnReposCurrent"]][whHasVoR])
   set(pkgInstall, NULL, "VersionOnReposCurrent", NULL)
 
-  if (any(pkgInstall$repoLocation %in% .txtGitHub)) {
-    if (!is.null(pkgInstall[["i.VersionOnRepos"]]))
-      pkgInstall[repoLocation %in% .txtGitHub, VersionOnRepos := i.VersionOnRepos]
-  }
-
   pkgInstallList <- split(pkgInstall, by = "repoLocation")
   if (!is.null(pkgInstallList[[.txtGitHub]])) {
     # If there are 2 repos for a package, must clear out one of them for GitHub packages
@@ -1045,10 +1032,7 @@ getVersionOnRepos <- function(pkgInstall, repos, purge, libPaths, type = getOpti
 
 
 types <- function(length = 1L) {
-  isOldMac <- isMacOS() && compareVersion(as.character(getRversion()), "4.0.0") < 0
-  types <- if (isOldMac) {
-    c("mac.binary.el-capitan", "source")
-  } else if (!isWindows() && !isMacOS()) {
+  types <- if (!isWindows() && !isMacOS()) {
     c("source")
   } else {
     c("binary", "source")
@@ -1056,6 +1040,7 @@ types <- function(length = 1L) {
   if (identical(length, 1L)) {
     types <- types[1]
   }
+  types
 }
 
 doPkgSnapshot <- function(packageVersionFile, purge, libPaths,
@@ -1254,11 +1239,7 @@ addNamesToPackageFullName <- function(packageFullName, Package) {
 setNcpus <- function() {
   Ncpus <- getOption("Ncpus")
   if (is.null(Ncpus)) {
-    newVal <- if (requireNamespace("parallel", quietly = TRUE)) {
-      min(8, parallel::detectCores())
-    } else {
-      4
-    }
+    newVal <- min(8, parallel::detectCores())
 
     opts <- options(Ncpus = newVal)
   } else {
@@ -1321,9 +1302,6 @@ confirmEqualsDontViolateInequalitiesThenTrim <- function(pkgDT,
         out[wh] <- try(unlist(Map(verSpec = versionSpec[wh], function(verSpec) {
           all(compareVersion2(verSpec, versionSpec[whNot], inequality[whNot]))
         })))
-        if (is(out, "try-error")) {
-          browserDeveloper("Error 844; please contact developer")
-        }
         out
       }
       out
@@ -1709,7 +1687,7 @@ updatePackages <- function(libPaths = .libPaths()[1], purge = FALSE,
             "you want these updated? (if Y, then will take `main` branch; ",
             "if N, then no updates for those packages)")
     message(paste(pkgs[hasHash], collapse = "\n"))
-    if (interactive()) {
+    if (isInteractive()) {
       updated <- readline("Y or N: ")
     } else {
       updated <- "N"
@@ -1926,7 +1904,6 @@ parseMultiLinePackages <- function(packages) {
   ## inner names we set above.
   names(parts) <- NULL
   out <- unlist(parts, use.names = TRUE)
-  if (is.null(out)) return(character(0))
   if (!hadNames || !any(nzchar(names(out)))) names(out) <- NULL
   out
 }
@@ -1960,7 +1937,7 @@ substitutePackages <- function(packagesSubstituted, envir = parent.frame()) {
   if (isName) {
     packagesTmp2 <- get0(packages2, envir = envir)
     if (is(packagesTmp2, "list")) {
-      kk <- lapply(packagesTmp2, substitutePackages, envir = envir)
+      packages <- unlist(lapply(packagesTmp2, substitutePackages, envir = envir))
     }
     if (is.character(packagesTmp2))
       packages <- packagesTmp2
@@ -2403,7 +2380,6 @@ flagRestartForLoadedInsufficient <- function(pkgDT) {
       !all(c("Package", "versionSpec", "inequality", "Version") %in% names(pkgDT)))
     return(pkgDT)
   loaded <- setdiff(loadedNamespaces(), .basePkgs)
-  if (!length(loaded)) return(pkgDT)
   for (i in seq_len(NROW(pkgDT))) {
     pkg <- pkgDT[["Package"]][i]
     if (!pkg %in% loaded) next
@@ -2419,9 +2395,7 @@ flagRestartForLoadedInsufficient <- function(pkgDT) {
     vSpec <- pkgDT[["versionSpec"]][i]
     ineq  <- pkgDT[["inequality"]][i]
     if (is.na(vSpec) || !nzchar(vSpec) || is.na(ineq) || !nzchar(ineq)) next
-    loadedVer <- tryCatch(as.character(getNamespaceVersion(pkg)),
-                          error = function(e) NA_character_)
-    if (is.na(loadedVer) || !nzchar(loadedVer)) next
+    loadedVer <- as.character(getNamespaceVersion(pkg))
     if (isTRUE(compareVersion2(loadedVer, vSpec, ineq))) next     # loaded already OK
     instVer <- pkgDT[["Version"]][i]
     if (!is.na(instVer) && nzchar(instVer) && !identical(loadedVer, instVer) &&

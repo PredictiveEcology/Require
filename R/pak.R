@@ -301,6 +301,8 @@ pakErrorHandling <- function(err, pkg, packages, verbose = getOption("Require.ve
         packages2 <- pakCacheDeleteTryAgain(pkg2 = pkg2, packages = packages, whRm = whRm)
         if (!identical(length(packages2), length(packages)))
           packages <- packages[-whRm]
+        ## done: falling through removed `whRm` a second time, from the refs that were left
+        break
       }
       # For "Failed to build source package X" errors, the ANSI-based splitting
       # (spl[2] = ANSI escape pattern) fails when as.character(err) has no ANSI codes
@@ -561,7 +563,6 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
     }, add = TRUE)
     pkgOrig <- pkg1
     pkg <- pkg1
-    valExtra <- list()
     wh <- ifelse(any(grepl("suggests", tolower(unlist(which)))), TRUE,
                  ifelse(length(which), NA, FALSE))
 
@@ -582,11 +583,6 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       } else {
         pkg <- equalsToAt(pkg)
         pkg2 <- lessThanToAt(pkg, verbose = verbose) # can remove a pkg if not an option
-      }
-      if (length(pkg2) == 0) {
-        pkg1 <- pkg2
-        val <- character()
-        break
       }
       if (any(notGH)) pkg[notGH] <- pkg2
 
@@ -616,9 +612,12 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
         }
       }
       if (is(val, "try-error")) {
+        triedBefore <- pkg %in% pkgDone
         pkgDone <- unique(c(pkg, pkgDone))
         pkgOrig2 <- pkg
         pkg <- pakErrorHandling(val, pkg, pkg, verbose = verbose)
+        ## the same ref failed twice and nothing about it was changed: asking again loops forever
+        if (triedBefore && identical(pkg, pkgOrig2)) pkg <- character()
         if (length(pkg)) {
           if (length(pkg) > length(pkgOrig2)) {
             # New archive url:: refs added for transitive deps.
@@ -635,24 +634,9 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
           val <- character()
         }
       } else {
-        if (length(pkg1) > 1) {
-          valExtra <- append(list(val), valExtra)
-        }
         pkg1 <- pkg1[-1]
         break
       }
-    }
-    if (length(valExtra)) {
-      if (!requireNamespace("tibble")) stop("Please install tibble")
-      valExtra <- do.call(rbind, valExtra)
-      newDeps <- append(val$deps, valExtra$deps)
-      newDeps <- do.call(rbind, newDeps)
-      data.table::setDT(newDeps)
-      newDeps <- newDeps[newDeps[, .I[max(version) == version], by = "ref"]$V1,]
-      whOverride <- which(newDeps$ref %in% valExtra$package)
-      newDeps <- newDeps[whOverride, ref := valExtra$ref]
-      newDeps <- tibble::as_tibble(newDeps)
-      val$deps <- list(newDeps)
     }
 
     val
@@ -695,7 +679,8 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
         # plain package name so that extractPkgName() and allNeeded checks work.
         # The version constraint (op + version) is preserved if present.
         rr[hasWeirdSource, packageFullName := {
-          vs <- if (!is.na(version) && nzchar(version)) paste0(" (", op, " ", version, ")") else ""
+          ## ifelse: there is a row for each such dependency
+          vs <- ifelse(!is.na(version) & nzchar(version), paste0(" (", op, " ", version, ")"), "")
           paste0(package, vs)
         }]
       }
@@ -863,7 +848,7 @@ pakPinnedArchiveRefs <- function(refs, repos = getOption("repos"),
   ## Archive tarballs are source: take them from an official CRAN mirror, not
   ## from a PPM binary path -- pak refuses a source tarball served under
   ## `__linux__/<codename>` on some R versions (R 4.5.3 here, not 4.4 or 4.6).
-  isCRAN <- unlist(whIsOfficialCRANrepo(repos)) %in% TRUE
+  isCRAN <- lengths(whIsOfficialCRANrepo(repos)) > 0 # one element per repo: the mirrors it matches
   cranRepos <- unique(c(repos[isCRAN], srcPackageURLOnCRAN))
   av <- dlArchiveVersionsAvailable(unique(pkgs[old]), repos = cranRepos, verbose = verbose)
   for (i in which(old)) {
@@ -1265,7 +1250,6 @@ pakOfflineInstall <- function(pkgDT, libPaths, verbose = getOption("Require.verb
                       error = function(e) NULL)
     for (pkg in triedPkgs) {
       wh <- which(pkgDT$Package == pkg)
-      if (!length(wh)) next
       if (!is.null(ipNow) && pkg %in% rownames(ipNow)) {
         set(pkgDT, wh, "installed",          TRUE)
         set(pkgDT, wh, "installedVersionOK", TRUE)
@@ -1322,12 +1306,8 @@ lessThanToAt <- function(pkgs, verbose = getOption("Require.verbose")) {
       if (any(isGH)) {
         isOK <- pakCheckGHversionOK(pkg, verbose = verbose)
         notOK <- isOK %in% FALSE
-        if (any(notOK)) {
-          pkg2 <- pkg[!notOK]
-          if (length(pkg2) == 0)
-            return(character())
-          pkg[!notOK] <- pkg2
-        }
+        if (any(notOK)) # `pkg` is one package
+          return(character())
       }
 
       # vers <- Map(pkg = pkgs[whTrulyLT], function(pkg) {
@@ -3488,8 +3468,6 @@ pakSerialInstall <- function(pkgs, lib, repos, verbose, cranDeps = NA) {
       ## indicates a wedged r_session that didn't even start the install.
       if (verbose >= 3) {
         rawErr <- as.character(err)
-        if (length(pkgMsgs)) rawErr <- paste(c(rawErr, "--- pkgMsgs ---", pkgMsgs),
-                                             collapse = "\n")
         if (nchar(rawErr) > 4000L) rawErr <- paste0(substr(rawErr, 1L, 4000L), "\n...[truncated]")
         messageVerbose("pakSerialInstall raw error for ", pkg, ":\n", rawErr,
                        verbose = verbose, verboseLevel = 3)
@@ -3701,16 +3679,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   if (any(whGH))
     pkgs[whGH] <- trimVersionNumber(pkgs[whGH])
 
-  # Remove empty strings (e.g., if lessThanToAt() removed a package with no valid version)
-  hasRemoved <- !nzchar(pkgs)
-  if (any(hasRemoved)) {
-    toInstall <- toInstall[!hasRemoved]
-    pkgs <- pkgs[!hasRemoved]
-    pkgDT[toInstall$Package, needInstall := .txtDontInstall, on = "Package"]
-  }
-
-  if (!length(pkgs)) return(pkgDT)
-
   # Install all packages in one call.
   #
   # Require's philosophy: only install/update what the version specs require.
@@ -3908,24 +3876,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
           packages <- character(0)
         }
       }
-      if (!length(packages)) {
-        if (!alreadyWarned) {
-          # Include the actual build/install failure reason for diagnostics.
-          # Same rationale as the per-iter messageVerbose calls above:
-          # pakRetryLoop is mid-pipeline, so a failure here may still be
-          # repaired by serial / archive fallbacks. The post-install
-          # `silentlyFailed` warning is the authoritative end-state report.
-          reason <- pakBuildFailReason(as.character(err), attemptMsgs)
-          if (nzchar(reason)) {
-            messageVerbose("pakRetryLoop: ", .txtCouldNotBeInstalled, ": ", reason,
-                           verbose = verbose, verboseLevel = 2)
-          } else {
-            messageVerbose("pakRetryLoop: ", .txtCouldNotBeInstalled,
-                           verbose = verbose, verboseLevel = 2)
-          }
-        }
-        break
-      }
+      if (!length(packages)) break
     }
     invisible(NULL)
   }
@@ -4303,7 +4254,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
       archiveRefs <- character(0)
       for (pkg in archiveCandidates) {
         origRef <- verRefMap[[pkg]]
-        if (is.null(origRef) || !nzchar(origRef)) origRef <- pkg
         ref <- tryCatch(pakGetArchive(origRef, packages = origRef, whRm = 1L),
                         error = function(e) character(0),
                         warning = function(w) character(0))
@@ -4388,16 +4338,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # for set() calls so that any duplicate Package rows are all updated consistently.
   nowInstalled    <- as.data.table(as.data.frame(installed.packages(lib.loc = libPaths[1], noCache = TRUE),
                                                stringsAsFactors = FALSE))
-  # If installed.packages() returned an empty matrix without the expected
-  # columns (can happen when libPaths[1] doesn't exist yet or the install
-  # attempt failed before writing anything), the data.table[i, j] expressions
-  # below would error with "object 'Package' not found", masking the actual
-  # build failure.  Coerce to a known-empty schema so the loop falls through
-  # cleanly and the upstream pak error remains the visible cause.
-  if (!"Package" %in% names(nowInstalled)) {
-    nowInstalled <- data.table(Package = character(0), Version = character(0),
-                               LibPath = character(0))
-  }
   nowInstalledAll <- NULL  # computed lazily in the else-branch below
   nowInstalledStamps <- installedStamps(libPaths[1L], toInstall$Package)
   ## The name the package installs under, which for a GitHub repo named
@@ -4411,7 +4351,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
 
   for (pkg in toInstall$Package) {
     wh <- which(pkgDT$Package == pkg)
-    if (!length(wh)) next
     inst <- instNames[match(pkg, toInstall$Package)]
     nowRow <- nowInstalled[Package == inst]
     if (NROW(nowRow)) {
@@ -4506,14 +4445,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         ## pak is in (added above for pak's subprocess), which is not part of the user's libraries.
         nowInstalledAll <- as.data.table(as.data.frame(installed.packages(lib.loc = checkLibs, noCache = TRUE),
                                                        stringsAsFactors = FALSE))
-        # Same guard as nowInstalled above: when installed.packages() returns
-        # an empty matrix the data.table[Package == pkg] expression errors with
-        # "object 'Package' not found".
-        if (!"Package" %in% names(nowInstalledAll)) {
-          nowInstalledAll <- data.table(Package = character(0),
-                                        Version = character(0),
-                                        LibPath = character(0))
-        }
       }
       elseRow <- nowInstalledAll[Package == inst]
       if (NROW(elseRow)) {
