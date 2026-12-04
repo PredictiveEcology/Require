@@ -329,7 +329,7 @@ test_that("gitcredsToken gives the stored password as a token, and NULL when the
 test_that("masterMainHEAD turns a master or main url into HEAD when HEAD is what is needed", {
   f <- Require:::masterMainHEAD
   ## HEAD is the default branch whatever its name, so there is no second branch to try
-  expect_identical(unique(f("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION", need = "HEAD")),
+  expect_identical(f("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION", need = "HEAD"),
                    "https://raw.githubusercontent.com/acct/repo/HEAD/DESCRIPTION")
   expect_identical(f("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION", need = "main"),
                    c("https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION",
@@ -483,19 +483,25 @@ test_that(".downloadFileMasterMainAuth without a token takes a warning from the 
   expect_true(getOption("Require.offlineMode"))
 })
 
-test_that(".downloadFileMasterMainAuth with a token stops when the request fails for another reason than the host", {
+test_that(".downloadFileMasterMainAuth with a token retries a failed request, then returns its error", {
   skip_if_not_installed("httr")
   skip_if_not_installed("gitcreds")
   localNoGitHubAccess7()
   d <- withr::local_tempdir()
+  asked <- character()
   local_mocked_bindings(
     getGitCredsToken = function() "token abc",
-    GETWauthThenNonAuth = function(...) stop("Timeout was reached"),
+    GETWauthThenNonAuth = function(url, ...) {
+      asked <<- c(asked, url)
+      stop("Timeout was reached")
+    },
     .package = "Require")
-  capture.output(type = "message", # try() prints the error it caught
-    expect_error(
-      Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/pkgA/dev/DESCRIPTION",
-                                            destfile = file.path(d, "DESCRIPTION"), verbose = -2)))
+  url <- "https://raw.githubusercontent.com/acct/pkgA/dev/DESCRIPTION"
+  ## it stopped with "is.response(x) is not TRUE" from httr::content(), on the first failure
+  out <- Require:::.downloadFileMasterMainAuth(url, destfile = file.path(d, "DESCRIPTION"), verbose = -2)
+  expect_s3_class(out[[1]], "try-error")
+  expect_match(out[[1]], "Timeout was reached")
+  expect_identical(asked, rep(url, 4)) # 2 tries, twice
   expect_false(file.exists(file.path(d, "DESCRIPTION")))
 })
 
@@ -2318,4 +2324,53 @@ test_that("more than five packages looked for in the CRAN archive are named five
     if (any(b %in% gone)) stop("! error in pak subprocess")
   })
   expect_match(res$mess, "archive fallback: trying CRAN archive for 1 still-missing ref(s): gone1\n", fixed = TRUE)
+})
+
+# ---------------------------------------------------------------------------
+# follow-ups from round 6
+# ---------------------------------------------------------------------------
+test_that("doLoads sets require to FALSE in pkgDT for a package require() could not attach", {
+  pkgDT <- loadsDT7("notInstalledR7")
+  expect_warning(out <- Require:::doLoads(TRUE, pkgDT, libPaths = .Library, verbose = -2),
+                 "will not be attached")
+  expect_identical(out, c(notInstalledR7 = FALSE))
+  ## Require() builds what it returns from pkgDT$require, not from what doLoads() returns:
+  ## it was left TRUE, so Require() said TRUE for a package that was not attached
+  expect_identical(pkgDT$require, FALSE)
+})
+
+test_that("setupOff follows its verbose argument", {
+  withr::local_dir(withr::local_tempdir())
+  writeLines("x <- 1", ".Rprofile")
+  withr::local_options(Require.verbose = 1)
+  expect_silent(setupOff(verbose = -1))
+  withr::local_options(Require.verbose = -1)
+  expect_message(setupOff(verbose = 1), "nothing to do")
+})
+
+test_that("clonablePackages deletes nothing from a library that holds a broken package", {
+  lib <- withr::local_tempdir()
+  dir.create(file.path(lib, "brokenPkg7", "Meta"), recursive = TRUE)
+  writeLines(c("Package: brokenPkg7", "Version: 1.0.0"), file.path(lib, "brokenPkg7", "DESCRIPTION"))
+  writeLines("not an rds file", file.path(lib, "brokenPkg7", "Meta", "package.rds"))
+  ## e.g. another process installing into this library right now
+  dir.create(file.path(lib, "00LOCK-otherPkg7"))
+  out <- Require:::clonablePackages(lib, c("brokenPkg7", "otherPkg7"))
+  expect_identical(nrow(out), 0L)
+  expect_true(dir.exists(file.path(lib, "brokenPkg7")))
+  expect_true(dir.exists(file.path(lib, "00LOCK-otherPkg7")))
+})
+
+test_that("pakPkgDep gives up when the archive refs it added for a dependency fail again", {
+  archive <- "url::https://cloud.r-project.org/src/contrib/Archive/zzz/zzz_2.0.0.tar.gz"
+  log <- localFakePkgDeps(
+    function(refs, dependencies, n) {
+      ## it asked again and again, for ever
+      if (n > 6) return(pkgDepsResult(list(aaa = character())))
+      stop("Can't find package called zzz.")
+    },
+    pakGetArchive = function(pkg2, packages, whRm, ...) c(packages, archive))
+  out <- pakPkgDepOf("aaa")
+  expect_identical(lapply(log$calls, `[[`, "refs"), list("aaa", c("aaa", archive)))
+  expect_identical(out, list(aaa = character()))
 })

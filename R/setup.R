@@ -312,17 +312,17 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
       if (old$newFile) {
         unlink(updateRprofile)
         messageVerbose("removing the .Rprofile file, which had been created with ",
-                       "setLibPaths(updateRprofile = TRUE)")
+                       "setLibPaths(updateRprofile = TRUE)", verbose = verbose)
       } else {
         writeLines(old$lines, con = updateRprofile)
-        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file")
+        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file", verbose = verbose)
       }
 
     } else {
-      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do")
+      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do", verbose = verbose)
     }
   } else {
-    messageVerbose("No .Rprofile file; nothing to do")
+    messageVerbose("No .Rprofile file; nothing to do", verbose = verbose)
   }
   return(invisible())
 }

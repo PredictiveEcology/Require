@@ -1246,9 +1246,8 @@ masterMainHEAD <- function(url, need) {
     # Good -- try both master and main
     br <- need
   } else if (any(hasMasterMain) && need %in% "HEAD") {
-    # need change
-    br <- "HEAD"
-    url <- gsub(masterMainGrep, paste0("/", br, "\\2"), url)
+    # HEAD is the default branch whatever its name, so there is no other branch to try
+    return(gsub(masterMainGrep, "/HEAD\\2", url))
   }
   # A HEAD url is left as is, whatever `need` is: GitHub serves HEAD as the default branch,
   # whatever its name. (It was rewritten to `need`, i.e. master, and main was never tried.)
@@ -1342,12 +1341,16 @@ masterMainHEAD <- function(url, need) {
                         messageVerbose(e$message, verbose = verbose)
                     })
                 } else {
-                  a <- try(GETWauthThenNonAuth(url, token, verbose = verbose))
+                  a <- try(GETWauthThenNonAuth(URL, token, verbose = verbose), silent = TRUE)
                   if (is(a, "try-error")) {
-                    if (any(grepl("Could not resolve host", a))) {
+                    # as without a token: keep the error and try again; httr::content() of a
+                    # try-error stopped with "is.response(x) is not TRUE"
+                    lastErr <- conditionMessage(attr(a, "condition"))
+                    if (tryNum > 1)
+                      messageVerbose(lastErr, verbose = verbose)
+                    if (any(grepl("Could not resolve host", a)))
                       warning(a)
-                      next
-                    }
+                    next
                   }
                   # a <- httr::GET(url, httr::add_headers(Authorization = token))
                   # if (grepl("Bad credentials", a) || grepl("404", a$status_code))

@@ -908,13 +908,18 @@ doLoads <- function(require, pkgDT, libPaths, verbose = getOption("Require.verbo
       }
       res
     }, USE.NAMES = TRUE)
+    # Require() returns pkgDT$require, not this function's value: a package that
+    # did not attach must be FALSE there too
+    notAttached <- names(out[[1]])[!out[[1]] %in% TRUE]
+    if (length(notAttached))
+      pkgDT[Package %in% notAttached, require := FALSE]
   }
 
-  if (any(pkgDT$require %in% FALSE)) {
-    out[[2]] <- mapply(x = pkgDT[["Package"]][pkgDT$require %in% FALSE], function(x) FALSE, USE.NAMES = TRUE)
+  notRequired <- pkgDT$require %in% FALSE & !pkgDT$Package %in% names(out[1][[1]])
+  if (any(notRequired)) {
+    out[[2]] <- mapply(x = pkgDT[["Package"]][notRequired], function(x) FALSE, USE.NAMES = TRUE)
   }
   out <- do.call(c, out)
-  out[na.omit(pkgDT[["Package"]][!is.na(pkgDT[["loadOrder"]])])] # put in order, based on loadOrder
 
   out
 }
@@ -2014,7 +2019,6 @@ clonablePackages <- function(libs, pkgs, toLib = NULL) {
       type = "message",
       ip <- installed.packages(lib.loc = lib, fields = fields)
     )
-    clearErrorReadRDSFile(mess, lib)
     ip <- ip[ip[, "Package"] %in% pkgs, , drop = FALSE]
     if (length(grep("Error in readRDS", mess))) # some packages in lib are broken
       ip <- ip[!ip[, "Package"] %in% unlist(unname(packageHasError(lib))), , drop = FALSE]
@@ -2349,18 +2353,6 @@ alreadyExistingDESCFile <- function(libPaths, Repo, Account, Branch, installResu
 
 packVer <- function(package, lib.loc = .libPaths()[1]) {
   DESCRIPTIONFileVersionV(file.path(lib.loc, package, "DESCRIPTION"))
-}
-
-
-clearErrorReadRDSFile <- function(mess, libPath = .libPaths()[1]) {
-  if (length(mess)) {
-    if (isTRUE(any(grepl("Error in readRDS", mess)))) {
-      dd <- dir(libPath, full.names = TRUE)
-      a <- lapply(grep("_cache$", dd, value = TRUE, invert = TRUE), function(d)
-        tryCatch(readRDS(file.path(d, "Meta", "package.rds")), silent = TRUE,
-                 error = function(e) {print(d); unlink(d, recursive = TRUE)}))
-    }
-  }
 }
 
 

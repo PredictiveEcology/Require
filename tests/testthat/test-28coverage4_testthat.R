@@ -729,24 +729,6 @@ test_that("setNcpus sets Ncpus only when it is not set", {
   expect_identical(getOption("Ncpus"), 3)
 })
 
-test_that("clearErrorReadRDSFile removes the packages whose metadata cannot be read", {
-  lib <- withr::local_tempdir()
-  for (p in c("good", "bad")) dir.create(file.path(lib, p, "Meta"), recursive = TRUE)
-  dir.create(file.path(lib, "_cache"))
-  saveRDS(list(DESCRIPTION = c(Package = "good")), file.path(lib, "good", "Meta", "package.rds"))
-  writeLines("not an rds file", file.path(lib, "bad", "Meta", "package.rds"))
-  f <- Require:::clearErrorReadRDSFile
-
-  ## only when installed.packages() reported a readRDS error
-  f(character(), lib)
-  f("some other message", lib)
-  expect_identical(sort(dir(lib)), c("_cache", "bad", "good"))
-
-  printed <- capture.output(f(c("x", "Error in readRDS(file) : unknown input format"), lib))
-  expect_match(printed, "bad", all = FALSE)
-  expect_identical(sort(dir(lib)), c("_cache", "good"))
-})
-
 test_that("checkPath(create = FALSE) stops on a path that does not exist", {
   d <- withr::local_tempdir()
   expect_error(checkPath(file.path(d, "nope"), create = FALSE), "does not exist")
