@@ -138,13 +138,30 @@ test_that("when pak does not say which package failed, each is installed on its 
     if (length(refs) > 1 || identical(bareNames(refs), "b")) stop(pakSubprocessError)
     installAll(refs, n, lib)
   })
-  expect_identical(res$calls, list(c("any::a", "any::b", "any::c"), "any::a", "any::b", "any::c"))
+  ## b again: a and c were installed after it failed, and either could have been what it lacked
+  expect_identical(res$calls, list(c("any::a", "any::b", "any::c"), "any::a", "any::b", "any::c", "any::b"))
   expect_identical(res$out$installResult, c("OK", notInstalled, "OK"))
   expect_match(res$mess, "3 ref\\(s\\) still missing after iter 1, no parseable culprits; falling back to serial",
                all = FALSE)
   expect_match(res$mess, "archive fallback: trying CRAN archive for 1 still-missing ref\\(s\\): b", all = FALSE)
   expect_match(res$warns, paste0("^", notInstalled, ": b"))
   expect_match(res$printed, "b +\\[still-missing", all = FALSE)
+})
+
+test_that("when pak does not say which package failed, a dependent tried before its dependency is tried again", {
+  skip_if_not_installed("pak")
+  ## the one-at-a-time fallback goes in the order given, so BioSIM came before J4R and LandR before
+  ## pemisc, and each failed for want of the other (mpbRedTopSpread CI, 2026-12-03)
+  res <- runInstall(c("adependent", "zdependency"), function(refs, n, lib) {
+    if (length(refs) > 1) stop(pakSubprocessError)
+    if (identical(bareNames(refs), "adependent") && !dir.exists(file.path(lib, "zdependency")))
+      stop(pakSubprocessError)
+    installAll(refs, n, lib)
+  })
+  expect_identical(res$calls, list(c("any::adependent", "any::zdependency"),
+                                   "any::adependent", "any::zdependency", "any::adependent"))
+  expect_identical(res$out$installResult, c("OK", "OK"))
+  expect_identical(res$warns, character())
 })
 
 test_that("packages set aside are installed dependency first", {
@@ -216,8 +233,9 @@ test_that("a package pak cannot find is installed from the CRAN archive", {
     if (any(grepl("arch", refs))) stop(pakSubprocessError)
     installAll(refs, n, lib)
   })
-  expect_identical(res$calls[[5]], archiveRef(c("archA", "archB")))
-  expect_length(res$calls, 5)
+  ## each tried again after `ok` was installed, then from the archive
+  expect_identical(res$calls[[7]], archiveRef(c("archA", "archB")))
+  expect_length(res$calls, 7)
   expect_identical(res$out$installResult, rep("OK", 3))
   expect_identical(res$out$Version, c("0.9", "0.9", "1.0.0"))
   expect_match(res$mess, "archive fallback: trying CRAN archive for 2 still-missing ref\\(s\\): archA, archB",

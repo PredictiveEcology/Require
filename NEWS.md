@@ -24,6 +24,8 @@
 
 ## Bug fixes
 
+* When pak's batch install fails without naming the package at fault, the packages left are installed one at a time as before, but now in dependency order and with the same retry passes as a package pak does name. They were tried once each in the order given, so a package tried before its dependency (BioSIM before J4R, LandR before pemisc) was reported as not installed.
+
 * An exact version together with a minimum and a maximum for the same package, e.g. `c("pkg (==2.0)", "pkg (>=1.0)", "pkg (<=3.0)")`, no longer stops `Require()` with "invalid argument type". The exact version is kept when it meets both; otherwise it is dropped as before.
 * An exact version and a strict minimum at that same version, `c("pkg (==1.0)", "pkg (>1.0)")`, now keep `pkg (>1.0)`; both were dropped, so the package was left out of the install without a message.
 * Of two minimum versions for a package, e.g. `pkg (>2.0)` and `pkg (>=2.0)`, or two maximums, only the stronger is kept; both were kept, and the weaker one could be the one used. An exact version (`==`) that breaks a minimum or maximum is dropped and the inequality kept, with a message, as before; a `>=` kept that way is still pinned to its version, but no longer when a maximum rules that version out.
