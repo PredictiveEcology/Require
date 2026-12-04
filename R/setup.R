@@ -287,6 +287,18 @@ setup <- function(newLibPaths,
   return(invisible())
 }
 
+# The closest directory, from `start` up to the file-system root, that holds a `*.Rproj`
+# file (an RStudio project); NULL if there is none.
+findRprojDir <- function(start = getwd()) {
+  d <- normalizePath(start, winslash = "/", mustWork = FALSE)
+  repeat {
+    if (length(list.files(d, pattern = "\\.Rproj$")) > 0) return(d)
+    parent <- dirname(d)
+    if (identical(parent, d)) return(NULL)
+    d <- parent
+  }
+}
+
 #' @rdname setup
 #' @inheritParams Require
 #' @export
@@ -295,8 +307,7 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
   updateRprofile <- checkTRUERprofile(TRUE)
   if (!file.exists(updateRprofile)) { # not in current dir
     ## 1. Check project
-    # find_root() stops when the working directory is not in an RStudio project
-    possDirs <- c(tryCatch(rprojroot::find_root(rprojroot::is_rstudio_project), error = function(e) NULL), "~")
+    possDirs <- c(findRprojDir(), "~")
     for (possDir in possDirs) {
       possFile <- file.path(possDir, updateRprofile)
       if (file.exists(possFile)) {

@@ -16,7 +16,7 @@ URL:
     https://Require.predictiveecology.org,
     https://github.com/PredictiveEcology/Require
 Date: 2026-09-04
-Version: 2.1.1.9055
+Version: 2.1.1.9056
 Authors@R: c(
     person(given = "Eliot J B",
            family = "McIntire",
@@ -43,24 +43,14 @@ Imports:
     tools,
     utils
 Suggests:
-    cli,
-    covr,
     curl,
-    diffobj,
-    fpCompare,
     gitcreds,
     httr,
     parallel,
-    pkgcache,
     pkgload,
-    rematch2,
     rmarkdown,
     knitr,
-    rlang,
-    roxygen2,
-    rprojroot,
     testthat (>= 3.0.0),
-    waldo,
     withr
 Encoding: UTF-8
 Language: en-CA

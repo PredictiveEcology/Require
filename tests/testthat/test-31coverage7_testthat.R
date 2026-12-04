@@ -1114,7 +1114,7 @@ test_that("setupOff says so when there is no .Rprofile to change", {
   withr::local_options(Require.verbose = 1)
   realExists <- base::file.exists
   notInHome <- function(...) if (any(startsWith(c(...), "~"))) FALSE else realExists(...)
-  ## not in an RStudio project: this stopped with rprojroot's "No root directory found"
+  ## not in an RStudio project: this used to stop with rprojroot's "No root directory found"
   expect_message(with_mocked_bindings(setupOff(verbose = 1), file.exists = notInHome, .package = "base"),
                  "No .Rprofile file; nothing to do")
   ## the .Rprofile of the RStudio project the working directory is in is the one used
@@ -1122,10 +1122,18 @@ test_that("setupOff says so when there is no .Rprofile to change", {
   writeLines("x <- 1", file.path(d, ".Rprofile"))
   dir.create(file.path(d, "sub"))
   withr::local_dir(file.path(d, "sub"))
-  skip_if_not_installed("rprojroot")
   expect_message(with_mocked_bindings(setupOff(verbose = 1), file.exists = notInHome, .package = "base"),
                  "setLibPaths was not run to change the .Rprofile file; nothing to do")
   expect_identical(readLines(file.path(d, ".Rprofile")), "x <- 1")
+})
+
+test_that("findRprojDir finds the project folder from a subfolder, and NULL when there is none", {
+  d <- normalizePath(withr::local_tempdir(), winslash = "/")
+  dir.create(file.path(d, "a", "b"), recursive = TRUE)
+  expect_null(Require:::findRprojDir(file.path(d, "a", "b")))
+  writeLines("Version: 1.0", file.path(d, "p.Rproj"))
+  expect_identical(Require:::findRprojDir(file.path(d, "a", "b")), d)
+  expect_identical(Require:::findRprojDir(d), d)
 })
 
 test_that("a new .Rprofile is added to .gitignore, once, and says how to undo it", {

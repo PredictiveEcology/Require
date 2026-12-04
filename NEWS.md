@@ -3,6 +3,7 @@
 ## Dependency changes
 
 * Require now needs R >= 4.3 (was 4.1), the oldest R version its checks run on (#220).
+* Nine packages that nothing in Require's code or tests needs are no longer in Suggests (cli, covr, diffobj, fpCompare, pkgcache, rematch2, rlang, roxygen2, waldo), and `rprojroot` is gone too: `setupOff()` now looks for the `*.Rproj` folder with base R.
 
 ## Removed
 
