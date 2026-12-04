@@ -4,6 +4,7 @@
 
 * Require now needs R >= 4.3 (was 4.1), the oldest R version its checks run on (#220).
 * Nine packages that nothing in Require's code or tests needs are no longer in Suggests (cli, covr, diffobj, fpCompare, pkgcache, rematch2, rlang, roxygen2, waldo), and `rprojroot` is gone too: `setupOff()` now looks for the `*.Rproj` folder with base R.
+* Require's own downloads from GitHub that use the user's git credentials now go through `curl` instead of `httr`. `GETWauthThenNonAuth()` is unchanged and still returns an `httr` response, because the SpaDES packages read it with `httr`; `httr` stays in Suggests for it.
 
 ## Removed
 
