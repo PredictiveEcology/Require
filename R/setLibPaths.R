@@ -183,7 +183,6 @@ checkMissingLibPaths <- function(libPaths, updateRprofile = NULL, verbose = getO
     }
   }
   stop("libPaths cannot be missing; please supply a folder to install R packages to")
-  return(invisible())
 }
 
 ## Finds the setLibPaths block in an .Rprofile file and returns the file's lines without it

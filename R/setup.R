@@ -295,9 +295,9 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
   updateRprofile <- checkTRUERprofile(TRUE)
   if (!file.exists(updateRprofile)) { # not in current dir
     ## 1. Check project
-    possDirs <- c(rprojroot::find_root(rprojroot::is_rstudio_project), "~")
-    for (i in 1:2) {
-      possDir <- possDirs[i]
+    # find_root() stops when the working directory is not in an RStudio project
+    possDirs <- c(tryCatch(rprojroot::find_root(rprojroot::is_rstudio_project), error = function(e) NULL), "~")
+    for (possDir in possDirs) {
       possFile <- file.path(possDir, updateRprofile)
       if (file.exists(possFile)) {
         updateRprofile <- possFile

@@ -365,7 +365,7 @@ modifyList2 <- function(..., keep.null = FALSE) {
     } else {
       if (all(!areLists)) {
         out <- Reduce(c, dots)
-        dots <- out[!duplicated(names(out), out)]
+        dots <- out[!duplicated(names(out), fromLast = TRUE)] # a later one overrides, as for lists
       } else {
         stop("All elements must be named lists or named vectors")
       }

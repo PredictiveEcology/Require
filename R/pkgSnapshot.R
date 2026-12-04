@@ -143,12 +143,7 @@ pkgSnapshot2 <-
 #' @param ... Checks for the incorrect argument `libPath` (no s)
 dealWithMissingLibPaths <- function(libPaths, standAlone = getOption("Require.standAlone", FALSE),
                                     ...) {
-  missingLP <- missing(libPaths)
-  if (missingLP) {
-    if (!is.null(list(...)[["libPath"]])) {
-      libPaths <- list(...)[["libPath"]]
-    }
-  }
+  # (a `libPath` argument is matched to `libPaths` by R's partial matching)
   libPaths <- doLibPaths(libPaths, standAlone)
   libPaths
 }

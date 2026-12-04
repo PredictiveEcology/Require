@@ -280,6 +280,8 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
 #' It has been borrowed from a sub-set of the code in a non-exported function:
 #' `remotes:::download_version_url`
 dlArchiveVersionsAvailable <- function(package, repos = getOption("repos"), verbose = getOption("Require.verbose")) {
+  if (is.null(pkgDepEnv())) # e.g. the first Require function called in a session
+    envPkgDepCreate()
   info <- list()
   for (repo in repos) {
     archiveFile <- archiveFile(repo) # sprintf("%s/src/contrib/Meta/archive.rds", repo)
@@ -293,9 +295,7 @@ dlArchiveVersionsAvailable <- function(package, repos = getOption("repos"), verb
         warning = function(e) {
           # "cannot open URL 'https://predictiveecology.r-universe.dev/src/contrib/Meta/archive.rds': HTTP status was '404 Not Found'"
           #  this seems to be because r-universe.dev doesn't keep archives
-          options(Require.checkInternet = TRUE)
-          if (!internetExists())
-            setOfflineModeTRUE(verbose = verbose)
+          setOfflineModeTRUE(verbose = verbose, force = TRUE) # look, whatever Require.checkInternet is
           #
           #
           list()
@@ -369,10 +369,7 @@ installedVers <- function(pkgDT, libPaths, standAlone = FALSE) {
           lp <- ip$LibPath[ip$Package %in% Package][1]
           as.character(packageVersion(Package, lp))
         }, error = function(e) NA_character_), by = "Package"]
-        ip <- try(installedPkgsCurrent[ip, on = "Package"])
-        if (is(ip, "try-error")) {
-          browserDeveloper("Error 234")
-        }
+        ip <- installedPkgsCurrent[ip, on = "Package"]
         ip[!is.na(VersionFromPV), Version := VersionFromPV]
       }
     }
@@ -415,7 +412,6 @@ useLoadedIfSufficient <- function(pkgDT,
   if (!length(candidates)) return(pkgDT)
   loaded <- loadedNamespaces()
   loaded <- setdiff(loaded, .basePkgs)
-  if (!length(loaded)) return(pkgDT)
   if (!"loadedSufficient" %in% names(pkgDT))
     set(pkgDT, NULL, "loadedSufficient", FALSE)
   # `(HEAD)` is a Require-specific pin that means "the latest commit of the
@@ -439,9 +435,7 @@ useLoadedIfSufficient <- function(pkgDT,
     # the current tip of branch X" because we have no commit hash to compare.
     # Forward to the normal install path, which lets pak fetch the tip.
     if (isTRUE(pkgDT[[hasHEADtxt]][i])) next
-    loadedVer <- tryCatch(as.character(getNamespaceVersion(pkg)),
-                          error = function(e) NA_character_)
-    if (is.na(loadedVer) || !nzchar(loadedVer)) next
+    loadedVer <- as.character(getNamespaceVersion(pkg))
     vSpec <- pkgDT[["versionSpec"]][i]
     ineq  <- pkgDT[["inequality"]][i]
     hasConstraint <- !is.na(vSpec) && nzchar(vSpec) &&
@@ -516,13 +510,10 @@ available.packagesCached <- function(repos, purge, verbose = getOption("Require.
   }
   cap <- list()
   isMac <- isMacOS()#tolower(SysInfo["sysname"]) == "darwin"
-  isOldMac <- isMac && compareVersion(as.character(getRversion()), "4.0.0") < 0
   isWindows <- isWindows()
 
   if (identical(type, "both")) {
-    types <- if (isOldMac) {
-      c("mac.binary.el-capitan", "source")
-    } else if (!isWindows && !isMac) {
+    types <- if (!isWindows && !isMac) {
       c("source")
     } else {
       c("binary", "source")
@@ -552,6 +543,8 @@ available.packagesCached <- function(repos, purge, verbose = getOption("Require.
   typesShort <- paste(unlist(lapply(strsplit(types, "//"), function(x) x[[1]])), collapse = "_")
   objNam <- paste0("availablePackages", "_", reposShort, "_", typesShort)
   # existsObjNam <- exists(objNam, envir = pkgDepEnv())
+  if (is.null(pkgDepEnv())) # e.g. the first Require function called in a session
+    envPkgDepCreate()
   out <- get0(objNam, envir = pkgDepEnv(), inherits = FALSE)
 
   if (is.null(out) || NROW(out) == 0 || isTRUE(purge)) {
@@ -803,7 +796,7 @@ rpackageFolder <- function(path = cachePkgDir(), exact = FALSE) {
   siteLibs <- normPathMemoise(strsplit(Sys.getenv("R_LIBS_SITE"), split = ":")[[1]])
   if (normPathMemoise(path) %in% siteLibs) return(path)
 
-  if (interactive() && !endsWith(path, versionMajorMinor())) {
+  if (isInteractive() && !endsWith(path, versionMajorMinor())) {
     ## R CMD check on R >= 4.2 uses a random tmp libpath; skip the
     ## R-version append there so the path the user-set libpath wins.
     file.path(path, versionMajorMinor())
@@ -906,7 +899,7 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   }
   # Finds the common component i.e., the base directory. This will have the SHA as part fo the filename; needs remving
 
-  badDirname <- try(lapply(out, function(d) {
+  badDirname <- lapply(out, function(d) {
     unlist(lapply(out, function(x) {
       for (n in seq(nchar(x[1]))) {
         has <- all(startsWith(x, substr(x[1], 1, n)))
@@ -916,8 +909,7 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
       }
       normPath(substr(x[1], 1, n - 1))
     }))
-  }))
-  if (is(badDirname, "try-error")) stop("Error 654; something went wrong with downloading & building the package")
+  })
   badDirname <- unlist(badDirname)
   if (missing(subFolder) || isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
     subFolder <- FALSE
@@ -954,7 +946,7 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
 }
 
 getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbose")) {
-  if (nchar(br) == 40) {
+  if (!missing(br) && nchar(br) == 40) {
     return(br)
   }
 
@@ -1300,8 +1292,6 @@ masterMainHEAD <- function(url, need) {
   hasMasterMain <- grepl(masterMainGrep, url)
   if (!all(hasMasterMain)) {
     if (length(url) > 1) stop("This function is not vectorized")
-    if (length(url) != length(destfile))
-      stop("destfile must be same length as url")
   }
   url <- masterMainHEAD(url, need) # makes 2
 
@@ -1342,7 +1332,6 @@ masterMainHEAD <- function(url, need) {
                 if (is.null(token)) {
                   tryCatch(
                     {
-                      if (!dir.exists(dirname(df))) dir.create(dirname(df), recursive = TRUE)
                       download.file(URL, destfile = df, quiet = TRUE) # need TRUE to hide ghp
                     },
                     error = function(e) {
@@ -1423,12 +1412,6 @@ masterMainHEAD <- function(url, need) {
     if (is.null(token))
       w$message <- stripGHP(ghp, w$message)
     invokeRestart("muffleWarning")
-  },
-  error = function(e) {
-    # strip the ghp from the message
-    if (is.null(token))
-      e$message <- stripGHP(ghp, e$message)
-    stop(e)
   })
 
   ret

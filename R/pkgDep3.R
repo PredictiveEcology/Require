@@ -2,7 +2,7 @@ utils::globalVariables(c(
   "..keep", "..keep", "..keepCols", "..keepColsOuter", "..keepShort",
   "..onlyKeep", "Additional_repositories", "correctVersionInCache",
   "DESCFileFull", "descFiles", "githubPkgName", "installedSha",
-  "localBranch", "localFiles", "localRepo", "localUsername", "newPackageFullName",
+  "localBranch", "localFiles", "localRepo", "localUsername",
   "shas"
 ))
 
@@ -117,8 +117,8 @@ pkgDep <- function(packages,
   # purge <- dealWithCache(purge)
 
   stRequireEnv <- whereInStack("stRequire")
-  if (!is.null(stRequireEnv))
-    if (is.null(get0("stRequire", stRequireEnv))) { # if this is NOT called from Require
+  # whereInStack() gives NULL when there is no `stRequire`, so this was never TRUE
+  if (is.null(stRequireEnv)) { # if this is NOT called from Require
       on.exit(
         checkAutomaticOfflineMode() # This will turn off offlineMode if it had been turned on automatically
       )
@@ -330,11 +330,7 @@ RequireDependencies <- function(libPaths = .libPaths()) {
     # if the package is loaded to memory from a different .libPaths() that is no longer on the current .libPaths()
     #  then the next line will work to find it
     deps <- packageDescription("Require", lib.loc = NULL, fields = "Imports")
-    if (nzchar(deps)) {
-      RequireDeps <- depsWithCommasToVector("Require", depsWithCommas = deps)
-    } else {
-      RequireDeps <- pkgDep("Require", simplify = TRUE, verbose = 0)
-    }
+    RequireDeps <- depsWithCommasToVector("Require", depsWithCommas = deps)
   }
   RequireDeps <- unique(c("Require", unlist(RequireDeps)))
   # RequireDeps <- c(RequireDeps, "sys")

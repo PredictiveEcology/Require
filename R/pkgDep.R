@@ -1,7 +1,7 @@
 utils::globalVariables(
   c("Additional_repositories", "githubPkgName",
     "localBranch", "localFiles", "localRepo", "installedSha", "localUsername",
-    "newPackageFullName", "..keepNames")
+    "..keepNames")
 )
 
 
@@ -1154,19 +1154,6 @@ toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
       set(pkgDepDT, whHasVersion, "inequality",
           extractInequality(pkgDepDT$packageFullName[whHasVersion]))
       set(pkgDepDT, NULL, "github", extractPkgGitHub(pkgDepDT$packageFullName))
-      if (any(pkgDepDT$isGitPkg == TRUE &
-              !is.na(pkgDepDT[["versionSpec"]]))) {
-        pkgDepDT[isGitPkg == TRUE & !is.na(versionSpec), newPackageFullName :=
-                   ifelse(
-                     is.na(extractVersionNumber(packageFullName)),
-                     paste0(packageFullName, " (", inequality, versionSpec, ")"),
-                     NA
-                   )]
-        whGitNeedVersion <- !is.na(pkgDepDT$newPackageFullName)
-        if (any(whGitNeedVersion)) {
-          pkgDepDT[whGitNeedVersion == TRUE, packageFullName := newPackageFullName]
-        }
-      }
     }
     dup <- duplicated(pkgDepDT, by = c("Package", "versionSpec"))
     pkgDepDT <- pkgDepDT[dup == FALSE]
