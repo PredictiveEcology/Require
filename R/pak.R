@@ -3119,7 +3119,8 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 # listed before the @HEAD/bare form). If no GitHub ref exists for a
 # duplicate, keep the first occurrence.
 # Copies of the kept ref that add a version spec are kept too, so
-# trimRedundancies() can apply the strictest spec.
+# trimRedundancies() can apply the strictest spec; so is any other GitHub ref
+# with a version spec (another branch), so trimRedundancies() can choose it.
 #
 # Why this exists: trimRedundancies()'s logic for collapsing duplicate
 # package rows relies on `versionSpec` (e.g. `(>= 1.0)`) being set on at
@@ -3150,7 +3151,11 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
     ## behind an unversioned "acct/LandR@dev", so LandR below X was never upgraded.
     hasSpec <- grepl("\\([[:space:]]*[<>=]", refs[idx])
     sameRef <- trimVersionNumber(refs[idx]) == trimVersionNumber(refs[keep])
-    toRemove <- c(toRemove, setdiff(idx, c(keep, idx[hasSpec & sameRef])))
+    ## Likewise a GitHub ref on another branch with a version spec: keeping only
+    ## the first lost a module's "acct/mpbutils@development (>= X)" behind
+    ## another module's "acct/mpbutils (>= Y)", so mpbutils below X was never
+    ## upgraded. trimRedundancies() picks between branches by version.
+    toRemove <- c(toRemove, setdiff(idx, c(keep, idx[hasSpec & (sameRef | isGH(refs[idx]))])))
   }
   if (length(toRemove)) refs[-toRemove] else refs
 }

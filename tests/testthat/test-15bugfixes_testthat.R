@@ -791,6 +791,16 @@ test_that(".preferGHrefDedup() collapses multi-form refs preferring GH > CRAN", 
                                   "acct/pkg@dev (>= 1.2.0.9046)", "acct/pkg")),
     c("acct/pkg@dev", "acct/pkg@dev (>= 1.2.0.9046)"))
 
+  # Another branch's GitHub ref with a higher version floor is kept too, so
+  # trimRedundancies() can choose it (2026-12-04: four MPB modules asked for
+  # "PredictiveEcology/mpbutils (>= 0.1.2)" and one for
+  # "PredictiveEcology/mpbutils@development (>= 0.1.3.9003)"; the first was
+  # kept, and mpbutils 0.1.3.9002 was never upgraded).
+  refs3 <- c("acct/pkg (>= 0.1.2)", "acct/pkg@dev (>= 0.1.3.9003)")
+  expect_identical(Require:::.preferGHrefDedup(refs3), refs3)
+  expect_identical(Require:::trimRedundancies(Require:::.preferGHrefDedup(refs3))$packageFullName,
+                   "acct/pkg@dev (>= 0.1.3.9003)")
+
   # No-op when there are no duplicates.
   refs2 <- c("data.table", "fpCompare", "digest")
   expect_identical(Require:::.preferGHrefDedup(refs2), refs2)

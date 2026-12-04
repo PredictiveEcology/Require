@@ -24,6 +24,8 @@
 
 ## Bug fixes
 
+* Two GitHub refs for one package on different branches, each with a minimum version, now keep the higher minimum. Require kept whichever came first, so a module's `PredictiveEcology/mpbutils@development (>= 0.1.3.9003)` was dropped behind another module's `PredictiveEcology/mpbutils (>= 0.1.2)`, and the installed 0.1.3.9002 was never upgraded.
+
 * When pak's batch install fails without naming the package at fault, the packages left are installed one at a time as before, but now in dependency order and with the same retry passes as a package pak does name. They were tried once each in the order given, so a package tried before its dependency (BioSIM before J4R, LandR before pemisc) was reported as not installed.
 
 * An exact version together with a minimum and a maximum for the same package, e.g. `c("pkg (==2.0)", "pkg (>=1.0)", "pkg (<=3.0)")`, no longer stops `Require()` with "invalid argument type". The exact version is kept when it meets both; otherwise it is dropped as before.
