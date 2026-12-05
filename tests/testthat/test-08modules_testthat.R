@@ -178,7 +178,7 @@ test_that("test 8", {
                     "DEoptim", "dplyr", "fastdigest", "fastDummies", # "fasterize",
                     "fpCompare", "future", "gamlss", "gdalUtilities", "ggforce",
                     "ggplot2", "ggpubr", "ggspatial", "glmm", "grid", "gridExtra",
-                    "ianmseddy/LandR.CS@development", "ianmseddy/LandR.CS@master (>= 0.0.2.0002)",
+                    "ianmseddy/LandR.CS@development", "ianmseddy/LandR.CS@main (>= 0.0.2.0002)",
                     "ianmseddy/PSPclean@development", "ianmseddy/PSPclean@development (>= 0.1.2.9000)",
                     "kSamples", "logging", "magrittr", "MASS", "Matrix", "merTools",
                     "methods", "mgcv", "nlme", "numDeriv", "parallel", "parallelly",
