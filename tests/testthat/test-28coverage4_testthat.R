@@ -441,6 +441,7 @@ fakeResponse <- function(url, body, status = 200L) {
 
 test_that(".downloadFileMasterMainAuth with a token goes through curlGETauth", {
   skip_if_not_installed("curl")
+  skip_if_not_installed("gitcreds")
   localNoGitHubAccess()
   asked <- character()
   local_mocked_bindings(
@@ -592,6 +593,7 @@ fakeGitRefs <- function(branches) {
 
 test_that(".downloadFileMasterMainAuth with a token writes what curl fetched, and falls back on bad credentials, a 404 or no host", {
   skip_if_not_installed("curl")
+  skip_if_not_installed("gitcreds")
   localNoGitHubAccess()
   sent <- list() # url and whether it carried the token, per request
   headers <- list()
