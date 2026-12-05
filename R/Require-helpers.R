@@ -1298,7 +1298,7 @@ masterMainHEAD <- function(url, need) {
   token <- checkForToken()
   # token <- NULL
   # usesGitCreds <- requireNamespace("gitcreds", quietly = TRUE) &&
-  #   requireNamespace("httr", quietly = TRUE)
+  #   requireNamespace("curl", quietly = TRUE)
   # if (usesGitCreds) {
   #   token <- getGitCredsToken()
   # }
@@ -1341,9 +1341,9 @@ masterMainHEAD <- function(url, need) {
                         messageVerbose(e$message, verbose = verbose)
                     })
                 } else {
-                  a <- try(GETWauthThenNonAuth(URL, token, verbose = verbose), silent = TRUE)
+                  a <- try(curlGETauth(URL, token, verbose = verbose), silent = TRUE)
                   if (is(a, "try-error")) {
-                    # as without a token: keep the error and try again; httr::content() of a
+                    # as without a token: keep the error and try again; reading the content of a
                     # try-error stopped with "is.response(x) is not TRUE"
                     lastErr <- conditionMessage(attr(a, "condition"))
                     if (tryNum > 1)
@@ -1352,11 +1352,7 @@ masterMainHEAD <- function(url, need) {
                       warning(a)
                     next
                   }
-                  # a <- httr::GET(url, httr::add_headers(Authorization = token))
-                  # if (grepl("Bad credentials", a) || grepl("404", a$status_code))
-                  #   a <- httr::GET(url, httr::add_headers())
-                  data <- httr::content(a, "raw")
-                  writeBin(data, df)
+                  writeBin(a$content, df)
                 }
                 if (file.exists(df))
                   break
@@ -1378,12 +1374,10 @@ masterMainHEAD <- function(url, need) {
               outMasterMain <- try(download.file(urls[["TRUE"]][wh], destfile = destfile, quiet = TRUE), silent = TRUE)
             } else {
               outMasterMain <- try(silent = TRUE, {
-                a <- GETWauthThenNonAuth(urls[["TRUE"]][wh], token, verbose = verbose)
-                # a <- httr::GET(urls[["TRUE"]][wh], httr::add_headers(Authorization = token))
-                if (grepl("404", httr::http_status(a)$message))
+                a <- curlGETauth(urls[["TRUE"]][wh], token, verbose = verbose)
+                if (a$status_code == 404L)
                   stop()
-                data <- httr::content(a, "raw")
-                writeBin(data, destfile)
+                writeBin(a$content, destfile)
               })
               if (is.null(outMasterMain)) outMasterMain <- 0
             }
@@ -1560,6 +1554,30 @@ GETWauthThenNonAuth <- function(url, token, verbose = getOption("Require.verbose
   a
 }
 
+## What Require itself downloads with: GETWauthThenNonAuth() through curl, which
+## returns the curl_fetch_memory() list (status_code, content) instead of an httr
+## response. GETWauthThenNonAuth() stays on httr for the SpaDES packages, which read
+## its result with httr::content() and httr::stop_for_status().
+curlGETauth <- function(url, token, verbose = getOption("Require.verbose")) {
+  a <- curlGET(url, token)
+  badCreds <- grepl("Bad credentials", rawToChar(a$content[a$content != as.raw(0)]))
+  if (badCreds || a$status_code == 404L) {
+    if (badCreds) messageVerbose(red("Git credentials do not work for this url: ", url,
+                                     "\nAre they expired?"), verbose = verbose)
+    a <- curlGET(url)
+  }
+  a
+}
+
+## One GET, in memory, with the token (if any) as the Authorization header. As before,
+## an HTTP error status is returned, not raised; a connection failure is an error.
+curlGET <- function(url, token = NULL) {
+  h <- curl::new_handle()
+  if (!is.null(token))
+    curl::handle_setheaders(h, Authorization = token)
+  curl::curl_fetch_memory(url, h)
+}
+
 
 
 available.packagesWithCallingHandlers <- function(repo, type, verbose = getOption("Require.verbose")) {
@@ -1731,7 +1749,7 @@ readLinesWithHandlers <- function(fff) {
     )
   }
 
-  # if (grepl("404", httr::http_status(a)$message)) {
+  # if (a$status_code == 404L) {
   #   offerGitHubSuggestions(account, repo)
   #   stop("The following repository does not seem to exist: \n",
   #        paste(pkgDTNotLocal$packageFullName[has404], collapse = "\n"),
@@ -1792,7 +1810,7 @@ apiGithubDotCom <- "https://api.github.com"
 checkForToken <- function() {
   token <- NULL
   usesGitCreds <- requireNamespace("gitcreds", quietly = TRUE) &&
-    requireNamespace("httr", quietly = TRUE)
+    requireNamespace("curl", quietly = TRUE)
   if (usesGitCreds) {
     token <- getGitCredsToken()
   }

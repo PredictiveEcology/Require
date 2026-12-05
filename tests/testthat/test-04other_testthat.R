@@ -224,7 +224,6 @@ test_that("test 4", {
     pkgs <- c("fpCompare", "rlang", "cli", "crayon", "stringr", "lobstr")
     a <- unique(extractPkgName(unlist(unname(pkgDep(pkgs)))))
     cacheClearPackages(a, ask = FALSE)
-    library(waldo)
     setLibPaths(tempdir3())
     try(remove.packages(a))
     options(Require.installPackagesSys = 1L)
