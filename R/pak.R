@@ -623,8 +623,13 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
             # New archive url:: refs added for transitive deps.
             # Add to supplement so they're passed in the next pak::pkg_deps call,
             # but don't update pkg1 (the main package hasn't changed).
-            newRefs <- setdiff(pkg, pkgOrig2)
-            supplement <- unique(c(supplement, newRefs))
+            newRefs <- setdiff(pkg, c(pkgOrig2, supplement))
+            if (!length(newRefs)) { # the same archive refs failed again: asking again loops forever
+              pkg1 <- character()
+              val <- character()
+              next
+            }
+            supplement <- c(supplement, newRefs)
             pkgDone <- pkgDone[pkgDone != pkgOrig2]  # allow retry of main pkg with wh=NA
           } else {
             pkg1[1] <- pkg

@@ -287,6 +287,18 @@ setup <- function(newLibPaths,
   return(invisible())
 }
 
+# The closest directory, from `start` up to the file-system root, that holds a `*.Rproj`
+# file (an RStudio project); NULL if there is none.
+findRprojDir <- function(start = getwd()) {
+  d <- normalizePath(start, winslash = "/", mustWork = FALSE)
+  repeat {
+    if (length(list.files(d, pattern = "\\.Rproj$")) > 0) return(d)
+    parent <- dirname(d)
+    if (identical(parent, d)) return(NULL)
+    d <- parent
+  }
+}
+
 #' @rdname setup
 #' @inheritParams Require
 #' @export
@@ -295,8 +307,7 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
   updateRprofile <- checkTRUERprofile(TRUE)
   if (!file.exists(updateRprofile)) { # not in current dir
     ## 1. Check project
-    # find_root() stops when the working directory is not in an RStudio project
-    possDirs <- c(tryCatch(rprojroot::find_root(rprojroot::is_rstudio_project), error = function(e) NULL), "~")
+    possDirs <- c(findRprojDir(), "~")
     for (possDir in possDirs) {
       possFile <- file.path(possDir, updateRprofile)
       if (file.exists(possFile)) {
@@ -312,17 +323,17 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
       if (old$newFile) {
         unlink(updateRprofile)
         messageVerbose("removing the .Rprofile file, which had been created with ",
-                       "setLibPaths(updateRprofile = TRUE)")
+                       "setLibPaths(updateRprofile = TRUE)", verbose = verbose)
       } else {
         writeLines(old$lines, con = updateRprofile)
-        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file")
+        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file", verbose = verbose)
       }
 
     } else {
-      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do")
+      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do", verbose = verbose)
     }
   } else {
-    messageVerbose("No .Rprofile file; nothing to do")
+    messageVerbose("No .Rprofile file; nothing to do", verbose = verbose)
   }
   return(invisible())
 }

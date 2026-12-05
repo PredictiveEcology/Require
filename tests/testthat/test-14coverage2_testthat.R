@@ -247,7 +247,7 @@ test_that("setup() deprecated emits a deprecation warning", {
 
 test_that("setupOff() with no .Rprofile just messages", {
   td <- tempdir2("setupOffNoRprofile")
-  # Create a minimal .Rproj so rprojroot::find_root doesn't error
+  # a project folder, so findRprojDir() finds td
   writeLines("Version: 1.0\n", file.path(td, "test.Rproj"))
   origDir <- setwd(td)
   on.exit(setwd(origDir), add = TRUE)
