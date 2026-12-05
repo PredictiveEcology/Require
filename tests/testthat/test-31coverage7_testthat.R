@@ -484,20 +484,20 @@ test_that(".downloadFileMasterMainAuth without a token takes a warning from the 
 })
 
 test_that(".downloadFileMasterMainAuth with a token retries a failed request, then returns its error", {
-  skip_if_not_installed("httr")
+  skip_if_not_installed("curl")
   skip_if_not_installed("gitcreds")
   localNoGitHubAccess7()
   d <- withr::local_tempdir()
   asked <- character()
   local_mocked_bindings(
     getGitCredsToken = function() "token abc",
-    GETWauthThenNonAuth = function(url, ...) {
+    curlGETauth = function(url, ...) {
       asked <<- c(asked, url)
       stop("Timeout was reached")
     },
     .package = "Require")
   url <- "https://raw.githubusercontent.com/acct/pkgA/dev/DESCRIPTION"
-  ## it stopped with "is.response(x) is not TRUE" from httr::content(), on the first failure
+  ## it stopped with "is.response(x) is not TRUE" from reading the content of the try-error, on the first failure
   out <- Require:::.downloadFileMasterMainAuth(url, destfile = file.path(d, "DESCRIPTION"), verbose = -2)
   expect_s3_class(out[[1]], "try-error")
   expect_match(out[[1]], "Timeout was reached")
