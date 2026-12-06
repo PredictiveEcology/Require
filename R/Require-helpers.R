@@ -945,7 +945,8 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   return(normalizePath(repoFull))
 }
 
-getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbose")) {
+getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbose"),
+                             returnBranch = FALSE) {
   if (!missing(br) && nchar(br) == 40) {
     return(br)
   }
@@ -1016,10 +1017,13 @@ getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbos
 
     gitRefsSplit2 <- strsplit(gitRefsSplit, ":")
 
-    if (any(grepl("master|main|HEAD", unlist(br)))) {
+    ## The whole name only: a branch such as `maintenance` is not main.
+    if (any(br %in% masterMain)) {
       br2 <- masterOrMainFromGitRefs(gitRefsSplit2)
       if (length(br2) > 0)
-        br <- br2
+        ## keep the order set above, the asked-for name first; `br2` comes in
+        ## GitHub's order, so `@master` got main's commit when both exist
+        br <- intersect(br, br2)
       else  {
         gitRefsURL <- paste0(gitRefsURLOrig, paste0("?per_page=100&page=", ii))
         unlink(tf)
@@ -1055,6 +1059,8 @@ getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbos
   shaLine <- grep("sha", gitRefsFinal) + 1
   shaLine <- strsplit(gitRefsFinal[shaLine], ",")[[1]][1]
   sha <- gsub(" *[[:punct:]]+(.+)[[:punct:]] *", "\\1", shaLine)
+  ## for master or main, the one the repository has
+  if (isTRUE(returnBranch)) return(branch)
   sha
 }
 

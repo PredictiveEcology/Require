@@ -562,6 +562,7 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       options(repos = reposOrig)
     }, add = TRUE)
     pkgOrig <- pkg1
+    pkg1 <- masterMainToExisting(pkg1, verbose = verbose)
     pkg <- pkg1
     wh <- ifelse(any(grepl("suggests", tolower(unlist(which)))), TRUE,
                  ifelse(length(which), NA, FALSE))
@@ -2190,6 +2191,7 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # `SpaDES.tools@<GitHub dev version>` that does not exist.
   ghRef <- userGitHubRefs(packages)
   packages <- plainRefsToGitHub(packages, ghRef)
+  packages <- masterMainToExisting(packages, verbose = verbose)
 
   # Track which packages the user originally requested as plain CRAN refs (no GitHub, no url::).
   # Used in step 2b to normalize Remotes-based GitHub refs back to plain CRAN names so that
@@ -2560,6 +2562,30 @@ plainRefsToGitHub <- function(pkgs, ghRef) {
   nms <- extractPkgName(pkgs)
   wh <- which(!isGH(pkgs) & !grepl("::", pkgs) & nms %in% names(ghRef))
   pkgs[wh] <- paste0(ghRef[nms[wh]], substring(pkgs[wh], nchar(nms[wh]) + 1L))
+  pkgs
+}
+
+# pak takes a GitHub branch name literally, so `acct/repo@master` fails once the
+# repository has renamed master to main (and the reverse). Require's own lookups
+# treat the two names as one (getSHAfromGitHub()), asked-for name first: give
+# pak the branch those lookups found. A ref is left as it is when the branch
+# exists, and when GitHub cannot be asked (offline, private, rate limit), so pak
+# reports the problem as before.
+masterMainToExisting <- function(pkgs, verbose = getOption("Require.verbose")) {
+  mm <- which(isGH(pkgs) & grepl("@(master|main)( |\\(|$)", pkgs))
+  for (i in mm) {
+    gr <- splitGitRepo(trimVersionNumber(pkgs[i]))
+    asked <- gr$br[[1]]
+    br <- tryCatch(suppressMessages(suppressWarnings(
+      getSHAfromGitHubMemoise(acct = gr$acct[[1]], repo = gr$repo[[1]], br = asked,
+                              verbose = verbose, returnBranch = TRUE))),
+      error = function(e) NULL)
+    if (is.character(br) && length(br) == 1 && br %in% c("master", "main") && br != asked) {
+      messageVerbose(trimVersionNumber(pkgs[i]), ": no branch '", asked, "'; using '", br, "'",
+                     verbose = verbose)
+      pkgs[i] <- sub(paste0("@", asked), paste0("@", br), pkgs[i], fixed = TRUE)
+    }
+  }
   pkgs
 }
 
