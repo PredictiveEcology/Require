@@ -434,21 +434,19 @@ test_that(".downloadFileMasterMainAuth with a GITHUB_PAT puts it in the url but 
   expect_no_match(c(mess, names(out), unlist(out)), "ghp_SECRET")
 })
 
-## An httr response, as much of one as Require reads.
+## A curl::curl_fetch_memory() response, as much of one as Require reads.
 fakeResponse <- function(url, body, status = 200L) {
-  structure(list(url = url, status_code = status,
-                 headers = structure(list(`content-type` = "text/plain; charset=utf-8"),
-                                     class = c("insensitive", "list")),
-                 content = charToRaw(body)), class = "response")
+  list(url = url, status_code = status, content = charToRaw(body))
 }
 
-test_that(".downloadFileMasterMainAuth with a token goes through GETWauthThenNonAuth", {
-  skip_if_not_installed("httr")
+test_that(".downloadFileMasterMainAuth with a token goes through curlGETauth", {
+  skip_if_not_installed("curl")
+  skip_if_not_installed("gitcreds")
   localNoGitHubAccess()
   asked <- character()
   local_mocked_bindings(
     getGitCredsToken = function() "token abc",
-    GETWauthThenNonAuth = function(url, token, ...) {
+    curlGETauth = function(url, token, ...) {
       asked <<- c(asked, url)
       expect_identical(token, "token abc")
       if (grepl("/main/|/dev/", url)) fakeResponse(url, "the file") else fakeResponse(url, "404: Not Found", 404L)
@@ -482,13 +480,67 @@ test_that(".downloadFileMasterMainAuth with a token goes through GETWauthThenNon
                                                      file.path(d, "f4")), "not vectorized")
 
   ## no connection: nothing written, no error
-  local_mocked_bindings(GETWauthThenNonAuth = function(...) stop("Could not resolve host: github.com"),
+  local_mocked_bindings(curlGETauth = function(...) stop("Could not resolve host: github.com"),
                         .package = "Require")
   capture.output(type = "message",
     out <- Require:::.downloadFileMasterMainAuth("https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION",
                                           file.path(d, "f5"), need = "master"))
   expect_false(file.exists(file.path(d, "f5")))
 })
+
+test_that("curlGETauth sends the token, and tries without it on bad credentials or a 404", {
+  skip_if_not_installed("curl")
+  calls <- list() # the headers each request was given
+  answers <- list()
+  local_mocked_bindings(
+    handle_setheaders = function(handle, ...) {
+      headers <<- list(...)
+      invisible(TRUE)
+    },
+    curl_fetch_memory = function(url, handle = NULL) {
+      calls[[length(calls) + 1]] <<- headers
+      headers <<- list() # each request has its own handle
+      answers[[length(calls)]]
+    },
+    .package = "curl")
+  headers <- list()
+  hasAuth <- function() vapply(calls, function(x) "Authorization" %in% names(x), logical(1))
+  u <- "https://api.github.com/repos/acct/repo"
+
+  answers <- list(fakeResponse(u, "ok"))
+  out <- Require:::curlGETauth(u, "token abc", verbose = -2)
+  expect_identical(rawToChar(out$content), "ok")
+  expect_identical(hasAuth(), TRUE)
+  expect_identical(calls[[1]][["Authorization"]], "token abc")
+
+  ## no token: one plain request
+  calls <- list(); headers <- list()
+  out <- Require:::curlGETauth(u, NULL, verbose = -2)
+  expect_identical(hasAuth(), FALSE)
+
+  ## a 404 with the token: again without
+  calls <- list()
+  answers <- list(fakeResponse(u, "Not Found", 404L), fakeResponse(u, "public"))
+  out <- Require:::curlGETauth(u, "token abc", verbose = -2)
+  expect_identical(hasAuth(), c(TRUE, FALSE))
+  expect_identical(rawToChar(out$content), "public")
+
+  ## an expired token: says so, and tries without
+  calls <- list()
+  answers <- list(fakeResponse(u, '{"message":"Bad credentials"}', 401L), fakeResponse(u, "public"))
+  expect_message(out <- Require:::curlGETauth(u, "token abc", verbose = 1),
+                 "Git credentials do not work for this url")
+  expect_identical(hasAuth(), c(TRUE, FALSE))
+  expect_identical(rawToChar(out$content), "public")
+})
+
+## An httr response, as much of one as Require reads.
+fakeHttrResponse <- function(url, body, status = 200L) {
+  structure(list(url = url, status_code = status,
+                 headers = structure(list(`content-type` = "text/plain; charset=utf-8"),
+                                     class = c("insensitive", "list")),
+                 content = charToRaw(body)), class = "response")
+}
 
 test_that("GETWauthThenNonAuth sends the token, and tries without it on bad credentials or a 404", {
   skip_if_not_installed("httr")
@@ -503,7 +555,7 @@ test_that("GETWauthThenNonAuth sends the token, and tries without it on bad cred
   hasAuth <- function() vapply(calls, function(x) "Authorization" %in% names(x$headers), logical(1))
   u <- "https://api.github.com/repos/acct/repo"
 
-  answers <- list(fakeResponse(u, "ok"))
+  answers <- list(fakeHttrResponse(u, "ok"))
   out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = -2)
   expect_identical(rawToChar(out$content), "ok")
   expect_identical(hasAuth(), TRUE)
@@ -516,18 +568,86 @@ test_that("GETWauthThenNonAuth sends the token, and tries without it on bad cred
 
   ## a 404 with the token: again without
   calls <- list()
-  answers <- list(fakeResponse(u, "Not Found", 404L), fakeResponse(u, "public"))
+  answers <- list(fakeHttrResponse(u, "Not Found", 404L), fakeHttrResponse(u, "public"))
   out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = -2)
   expect_identical(hasAuth(), c(TRUE, FALSE))
   expect_identical(rawToChar(out$content), "public")
 
   ## an expired token: says so, and tries without
   calls <- list()
-  answers <- list(fakeResponse(u, '{"message":"Bad credentials"}', 401L), fakeResponse(u, "public"))
+  answers <- list(fakeHttrResponse(u, '{"message":"Bad credentials"}', 401L), fakeHttrResponse(u, "public"))
   expect_message(out <- Require:::GETWauthThenNonAuth(u, "token abc", verbose = 1),
                  "Git credentials do not work for this url")
   expect_identical(hasAuth(), c(TRUE, FALSE))
   expect_identical(rawToChar(out$content), "public")
+})
+
+## What api.github.com/repos/<acct>/<repo>/git/refs sends, for branches given as c(name = sha).
+fakeGitRefs <- function(branches) {
+  paste0("[", paste0(
+    '{"ref":"refs/heads/', names(branches), '","node_id":"x",',
+    '"url":"https://api.github.com/repos/acct/repo/git/refs/heads/', names(branches), '",',
+    '"object":{"sha":"', branches, '","type":"commit",',
+    '"url":"https://api.github.com/repos/acct/repo/git/commits/', branches, '"}}', collapse = ","), "]")
+}
+
+test_that(".downloadFileMasterMainAuth with a token writes what curl fetched, and falls back on bad credentials, a 404 or no host", {
+  skip_if_not_installed("curl")
+  skip_if_not_installed("gitcreds")
+  localNoGitHubAccess()
+  sent <- list() # url and whether it carried the token, per request
+  headers <- list()
+  answer <- function(url) fakeResponse(url, "the file")
+  local_mocked_bindings(
+    handle_setheaders = function(handle, ...) {
+      headers <<- list(...)
+      invisible(TRUE)
+    },
+    curl_fetch_memory = function(url, handle = NULL) {
+      sent[[length(sent) + 1]] <<- list(url = url, auth = "Authorization" %in% names(headers))
+      headers <<- list()
+      answer(url)
+    },
+    .package = "curl")
+  local_mocked_bindings(getGitCredsToken = function() "token abc",
+                        download.file = function(...) stop("download.file should not be used with a token"),
+                        .package = "Require")
+  d <- withr::local_tempdir()
+  authSeq <- function() vapply(sent, `[[`, logical(1), "auth")
+  dev <- "https://raw.githubusercontent.com/acct/repo/dev/DESCRIPTION"
+
+  ## a success writes the file, bytes as sent
+  Require:::.downloadFileMasterMainAuth(dev, file.path(d, "f1"), need = "master", verbose = -2)
+  expect_identical(authSeq(), TRUE)
+  expect_identical(readLines(file.path(d, "f1"), warn = FALSE), "the file")
+
+  ## bad credentials: the request is repeated without the header, and that answer is written
+  sent <- list()
+  answer <- function(url) if (length(sent) == 1) fakeResponse(url, '{"message":"Bad credentials"}', 401L) else
+    fakeResponse(url, "public file")
+  Require:::.downloadFileMasterMainAuth(dev, file.path(d, "f2"), need = "master", verbose = -2)
+  expect_identical(authSeq(), c(TRUE, FALSE))
+  expect_identical(readLines(file.path(d, "f2"), warn = FALSE), "public file")
+
+  ## a 404 on master: retried without the token, then main is tried
+  sent <- list()
+  master <- "https://raw.githubusercontent.com/acct/repo/master/DESCRIPTION"
+  answer <- function(url) if (grepl("/master/", url)) fakeResponse(url, "Not Found", 404L) else
+    fakeResponse(url, "from main")
+  out <- Require:::.downloadFileMasterMainAuth(master, file.path(d, "f3"), need = "master", verbose = -2)
+  expect_identical(authSeq(), c(TRUE, FALSE, TRUE))
+  expect_match(sent[[3]]$url, "/main/")
+  expect_identical(readLines(file.path(d, "f3"), warn = FALSE), "from main")
+
+  ## a host that cannot be resolved: no file, an error to the caller (the second round finds offline mode on), and offline mode
+  sent <- list()
+  answer <- function(url) stop("Could not resolve host: raw.githubusercontent.com")
+  local_mocked_bindings(internetExists = function(...) FALSE, .package = "Require")
+  capture.output(type = "message",
+    out <- Require:::.downloadFileMasterMainAuth(dev, file.path(d, "f4"), need = "master", verbose = -2))
+  expect_false(file.exists(file.path(d, "f4")))
+  expect_s3_class(out[[1]], "try-error")
+  expect_true(getOption("Require.offlineMode"))
 })
 
 ## What api.github.com/repos/<acct>/<repo>/git/refs sends, for branches given as c(name = sha).
@@ -574,9 +694,9 @@ test_that("getSHAfromGitHub reads the commit of a branch from the repository's g
   expect_error(f("acct", "private", "dev"), "does it need authentication")
   expect_false(file.exists(file.path(Require:::RequireGitHubCacheDir(), "listOfRepos_acct@private")))
   local_mocked_bindings(getGitCredsToken = function() "token abc",
-                        GETWauthThenNonAuth = function(url, ...) fakeResponse(url, '{"message":"Not Found"}', 404L),
+                        curlGETauth = function(url, ...) fakeResponse(url, '{"message":"Not Found"}', 404L),
                         .package = "Require")
-  skip_if_not_installed("httr")
+  skip_if_not_installed("curl")
   expect_error(f("acct", "private", "dev"), "Did you spell.+acct/private@dev")
 })
 
@@ -727,24 +847,6 @@ test_that("setNcpus sets Ncpus only when it is not set", {
   options(Ncpus = 3)
   expect_null(Require:::setNcpus())
   expect_identical(getOption("Ncpus"), 3)
-})
-
-test_that("clearErrorReadRDSFile removes the packages whose metadata cannot be read", {
-  lib <- withr::local_tempdir()
-  for (p in c("good", "bad")) dir.create(file.path(lib, p, "Meta"), recursive = TRUE)
-  dir.create(file.path(lib, "_cache"))
-  saveRDS(list(DESCRIPTION = c(Package = "good")), file.path(lib, "good", "Meta", "package.rds"))
-  writeLines("not an rds file", file.path(lib, "bad", "Meta", "package.rds"))
-  f <- Require:::clearErrorReadRDSFile
-
-  ## only when installed.packages() reported a readRDS error
-  f(character(), lib)
-  f("some other message", lib)
-  expect_identical(sort(dir(lib)), c("_cache", "bad", "good"))
-
-  printed <- capture.output(f(c("x", "Error in readRDS(file) : unknown input format"), lib))
-  expect_match(printed, "bad", all = FALSE)
-  expect_identical(sort(dir(lib)), c("_cache", "good"))
 })
 
 test_that("checkPath(create = FALSE) stops on a path that does not exist", {

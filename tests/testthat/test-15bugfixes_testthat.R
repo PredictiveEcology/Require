@@ -431,7 +431,7 @@ test_that("Require.downloadTimeout raises options(timeout) during GH download (i
   oldTimeout <- getOption("timeout")
   observed <- NULL
   # Force a token-less code path (the `download.file` branch) by ensuring
-  # checkForToken() returns NULL. Tokens go through httr::GET instead.
+  # checkForToken() returns NULL. Tokens go through curl instead.
   withr::with_options(
     list(
       Require.downloadTimeout = 1234L,

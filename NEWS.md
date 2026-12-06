@@ -3,6 +3,8 @@
 ## Dependency changes
 
 * Require now needs R >= 4.3 (was 4.1), the oldest R version its checks run on (#220).
+* Nine packages that nothing in Require's code or tests needs are no longer in Suggests (cli, covr, diffobj, fpCompare, pkgcache, rematch2, rlang, roxygen2, waldo), and `rprojroot` is gone too: `setupOff()` now looks for the `*.Rproj` folder with base R.
+* Require's own downloads from GitHub that use the user's git credentials now go through `curl` instead of `httr`. `GETWauthThenNonAuth()` is unchanged and still returns an `httr` response, because the SpaDES packages read it with `httr`; `httr` stays in Suggests for it.
 
 ## Removed
 
@@ -23,6 +25,13 @@
 * `UpdateOrInstall()` now forwards its arguments to `Install(install = "HEAD")` unevaluated, so unquoted package names work as they do in `Install()`. The install code now builds the installed-package specs and the `(HEAD)` suffix in one place each.
 
 ## Bug fixes
+
+* `Require()` now returns `FALSE` for a package that `require()` could not attach. It returned `TRUE`, after warning that the package would not be attached.
+* Cloning from a `Require.cloneFrom` library that holds a broken package no longer deletes anything from that library. Require deleted every folder in it whose package metadata could not be read, including the broken package and any `00LOCK-` folder of an install running at that moment.
+* `pakPkgDep()` no longer loops forever when the archived dependencies it adds for a package fail again.
+* With git credentials, a failed GitHub download is now retried and returns its own error. It stopped at once with `is.response(x) is not TRUE`.
+* `.downloadFileMasterMainAuth()` asks for a `master` or `main` url once as `HEAD`, not twice.
+* `setupOff()` now follows its `verbose` argument.
 
 * Two GitHub refs for one package on different branches, each with a minimum version, now keep the higher minimum. Require kept whichever came first, so a module's `PredictiveEcology/mpbutils@development (>= 0.1.3.9003)` was dropped behind another module's `PredictiveEcology/mpbutils (>= 0.1.2)`, and the installed 0.1.3.9002 was never upgraded.
 
