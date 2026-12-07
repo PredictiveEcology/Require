@@ -2,11 +2,9 @@
 
 Removes downloaded package archives from the cache that
 [`cachePkgDir()`](https://Require.predictiveecology.org/reference/cacheDir.md)
-returns. With `usePak = TRUE` (the default) this delegates to
+returns. This delegates to
 [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html) (no
-`packages` arg) or `pak::cache_delete(package = ...)` (selective). With
-`usePak = FALSE` it walks Require's legacy bookkeeping dir and unlinks
-tarballs there.
+`packages` arg) or `pak::cache_delete(package = ...)` (selective).
 
 ## Usage
 
@@ -42,12 +40,12 @@ clearRequirePackageCache(
 - Rversion:
 
   An R version (major.minor, e.g., `"4.2"`). Defaults to the current R
-  version. **Ignored under `usePak = TRUE`** – see "Migration note".
+  version. **Ignored** – see "Migration note".
 
 - clearCranCache:
 
-  Logical. If `TRUE`, also clears the local `crancache` cache, which is
-  only relevant if `options(Require.useCranCache = TRUE)`.
+  Ignored. It cleared the local `crancache` cache on the non-pak path,
+  which has been removed.
 
 - verbose:
 
@@ -73,9 +71,8 @@ to clear those as well.
 
 ## Migration note
 
-The `Rversion` parameter is honoured only on the legacy path – pak's
-cache is not partitioned by R version the way Require's cache was, so
+The `Rversion` parameter is ignored – pak's cache is not partitioned by
+R version the way Require's cache was, so
 [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)/[`pak::cache_delete()`](https://pak.r-lib.org/reference/cache.html)
 operate on the whole cache regardless of `Rversion`. The function emits
-a verbose note when `Rversion != versionMajorMinor()` under
-`usePak = TRUE`.
+a verbose note when `Rversion != versionMajorMinor()`.

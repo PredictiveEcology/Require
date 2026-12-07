@@ -1,11 +1,10 @@
 # A list of R packages that should likely be installed from Source, not Binary
 
-The list of R packages that `Require` installs from source on Linux,
-even if the `getOptions("repos")` is a binary repository. This list can
-be updated by the user by modifying the options `Require.spatialPkgs` or
-`Require.otherPkgs`. Default "force source only packages" are visible
-with
-[`RequireOptions()`](https://Require.predictiveecology.org/reference/RequireOptions.md).
+Deprecated. This was the list of R packages that the non-pak install
+path installed from source on Linux, even if `getOptions("repos")` was a
+binary repository. That path has been removed, and the list no longer
+affects installation. The function still returns the list, built from
+the options `Require.spatialPkgs` and `Require.otherPkgs`.
 
 ## Usage
 

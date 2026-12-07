@@ -98,11 +98,11 @@ The internal package dependency algorithm and package installation
 mechanism now uses `pak` for both instead of a custom package dependency
 function plus `install.packages`. This allows a user to mix and match
 `pak` based manual installs with `Require`-based code. I highlight below
-the differences between using `pak` and `Require`, with these new
-default internals. The old, native `Require` approach still works, if
-the user desires to use it: `options(Require.usePak = FALSE)`.
+the differences between using `pak` and `Require`, with these internals.
+The old, native `Require` approach has been removed;
+`options(Require.usePak = FALSE)` is ignored, with a warning.
 
-### Key features (when `usePak = TRUE`)
+### Key features
 
 Features include:
 
@@ -383,86 +383,28 @@ Require::Install("knn")
 
 ### Installing from a snapshot
 
-A snapshot is a flat list of exact pins (CRAN versions and GitHub SHAs).
-On paper, that’s the easiest possible install — every version is already
-chosen. In practice, handing the same list to
-[`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html)
-runs into trouble that doesn’t apply to a “just install the latest”
-workflow:
+A snapshot is a flat list of exact pins (CRAN versions and GitHub SHAs),
+written by
+[`pkgSnapshot()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md).
+Pass the file to
+[`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+or
+[`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+to install it:
 
-- **All-or-nothing solving.** `pak`’s resolver evaluates every pin
-  together. If *one* pin is unsolvable (an archived version, a sub-dep
-  that contradicts another pin), it refuses to install anything.
-  `Require`’s snapshot installer goes pin-by-pin with
-  `install.packages(dependencies = NA)` against a synthesized local
-  repo, so a bad row removes one package, not all of them.
-- **Archived / disappeared versions.** Snapshots routinely pin versions
-  that have since left CRAN. `pak` 404s. `Require` substitutes the
-  nearest available archived version and reports the substitution.
-- **Non-CRAN homes.** Rows that came from r-universe, RSPM, or another
-  CRAN-alike carry a `Repository` URL. `pak`’s resolver only consults
-  `options(repos)`, so those rows fail to resolve. `Require` honours
-  each row’s `Repository` column.
-- **Incomplete snapshots.** A snapshot built from a session that already
-  had a transitive dep loaded from another `libPath` can be missing that
-  dep. `pak` errors with `dependency 'X' is not available`. `Require`
-  auto-fills the missing dep from CRAN/PPM and flags it so the user can
-  add it to the snapshot for full reproducibility.
-- **Opaque failures.** When `pak` does fail, the user sees
-  `! error in pak subprocess`. `Require` keeps per-package install logs
-  and prints a structured report: status (`download-failed` /
-  `version-conflict` / `missing-dep` / `compile-failed` / `cascade` /
-  `substituted` / `auto-filled`), the reason, and a concrete fix.
-- **Speed on Linux/macOS.** Tarballs are fetched in parallel via
-  `libcurl` multi, with PPM binaries preferred (and the right
-  `User-Agent` set so PPM actually serves binaries). The cache is
-  `pkgcache` — the same cache `pak` uses — so anything downloaded here
-  is reusable by `pak` next time, and vice versa.
+``` r
 
-#### Why snapshot install needs Require’s plumbing on top of `pak`
+pkgSnapshot("packageVersions.txt")
+# later, or on another machine
+Require::Install(packageVersionFile = "packageVersions.txt")
+```
 
-It is tempting to assume `pak`’s own cache would handle a snapshot
-install end-to-end — hand `pak` a list of `cran::pkg@version` refs and
-let `pkgcache` deduplicate. We measured this directly. Result, on a
-379-package snapshot:
-
-| Strategy | Cache-warm time | Outcome |
-|----|:--:|:---|
-| `Require` snapshot installer (`local::` source + `install.packages(type = "binary")`) | **~60 s** | All pins installed at the snapshot’s exact version |
-| `pak::pkg_install(c("cran::pkgA@verA", "cran::pkgB@verB", …))` | **~1240 s** (≈18×) | All packages eventually installed, but several pins *bumped* away from the snapshot version (forced source recompile) |
-
-The reason is structural, not a bug in `pak`. CRAN only builds binaries
-for the **current** version of each package; older versions live in
-`src/contrib/Archive/` as source only. So when `pak`’s resolver sees
-`pkgA@<archived-version>`, it constructs the source-Archive URL — it
-never tries a binary URL, because no binary URL exists. Even if a binary
-for that exact pin is sitting in `pkgcache` (because we built it on a
-previous run), `pak` rebuilds from source. Snapshot installs are
-dominated by archived-version pins, so this is the common case, not the
-edge case.
-
-`Require`’s snapshot installer works around this with two mechanisms
-`pak` does not expose:
-
-| Layer | What `Require` does | What `pak` alone would do |
-|----|:---|:---|
-| Cached binary for an archived pin | `install.packages(type = "binary", repos = NULL)` against the cached `.tgz`/`.zip` (skips compile entirely) | Rebuild from source archive (no binary URL exists for non-current versions) |
-| Source tarball for an archived pin | `pak::pkg_install("local::<file>")` — bypasses `pak`’s resolver, installs the on-disk file directly | Re-download from `src/contrib/Archive/...` even if the file is in `pkgcache` under a different URL key |
-| Binary `local::` ref | n/a — Require routes binaries through `install.packages` instead | Refuses with “Platform mismatch” — `pak`’s `local::` is source-only |
-| GitHub `@SHA` pin | Built once, then cached as a binary tarball under a synthetic `require-snapshot-bin://` URL so subsequent runs unpack instead of rebuilding | Rebuild on every run (the synthetic URL key is not part of `pak`’s resolver vocabulary) |
-| Bump-and-retry for a pin that won’t compile | Walks the CRAN Archive listing for newer versions, tries each, records the substitution in the diagnostic report | All-or-nothing: one unsolvable pin aborts the whole install |
-
-So `Require` is using `pak` for everything `pak` is good at — parallel
-downloads, the install subprocess, the `pkgcache` cache layout — and
-adding the orchestration layer that turns “snapshot of mostly-archived
-pinned versions” into a workflow that actually finishes in a minute
-instead of twenty.
-
-Snapshot installs are the default path of
-[`Require::Install()`](https://Require.predictiveecology.org/reference/Require.md)
-when an `inst/snapshot.txt`-style file is supplied; the behaviour above
-is what makes “snapshot from one machine, restore on another a year
-later” actually work.
+The snapshot is installed through `pak` as a closed set: each package at
+its pinned version or commit, in dependency order, without following any
+package’s `Remotes`. A row’s `Repository` column is added to `repos`, so
+rows that came from r-universe or another CRAN-alike resolve. The
+snapshot records the R version it was made with, and installing under a
+different R version gives a warning.
 
 ### Working offline
 
@@ -516,11 +458,7 @@ failed”, so the cause is unambiguous.
 | `Additional_repositories` in `DESCRIPTION` | Honoured | Not honoured |
 | User-controlled override per package | `(HEAD)` to force latest | Not exposed |
 | Snapshot creation | [`pkgSnapshot()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md) / [`pkgSnapshot2()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md) | None (use `renv` separately) |
-| Snapshot install (per-row tolerant) | Yes — bad row removed, rest installs | No — one unsolvable pin aborts the whole install |
-| Substitute archived version when pin is gone | Yes (nearest available) | No (fails) |
 | Honour snapshot row’s `Repository` column | Yes | No (only `options(repos)`) |
-| Auto-fill missing transitive deps in snapshot | Yes, with diagnostic | No (errors) |
-| Per-package failure diagnostic | Status / reason / fix per package | `! error in pak subprocess` |
 
 The “installation engine” rows that used to appear here (parallel
 downloads, parallel installs, local cache) are no longer differences:

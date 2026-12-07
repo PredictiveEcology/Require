@@ -60,6 +60,8 @@ Install(
   upgrade = FALSE,
   ...
 )
+
+UpdateOrInstall(...)
 ```
 
 ## Arguments
@@ -99,9 +101,13 @@ Install(
   provided, then this will override any packages passed to `packages`.
   By default, `Require` will attempt to resolve dependency violations
   (i.e., if this `packageVersionFile` specifies a version of a package
-  that violates the dependency specification of another package). If a
-  user wishes to attempt to install the `packageVersionFile` without
-  assessing the dependencies, set `dependencies = FALSE`.
+  that violates the dependency specification of another package). With
+  pak, the snapshot is installed as a closed set: exactly the packages
+  and versions or commits it lists, without following any package's
+  `Remotes` or adding dependencies (which would request a package at
+  another ref, e.g. a branch, beside its snapshot pin). To also resolve
+  and install each package's dependencies (pak), set
+  `dependencies = TRUE`.
 
 - libPaths:
 
@@ -117,15 +123,13 @@ Install(
 
 - install_githubArgs:
 
-  Deprecated. Values passed here are merged with `install.packagesArgs`,
-  with the `install.packagesArgs` taking precedence if conflicting.
+  Deprecated and ignored. Installs go through pak.
 
 - install.packagesArgs:
 
-  List of optional named arguments, passed to `install.packages`.
-  Default is only `--no-multi-arch`, meaning that only the current
-  architecture will be built and installed (e.g., 64 bit, not 32 bit, in
-  many cases).
+  Deprecated and ignored: installs go through pak, which does not take
+  [`install.packages()`](https://rdrr.io/r/utils/install.packages.html)
+  arguments. Must still be a list with named elements if supplied.
 
 - standAlone:
 
@@ -142,11 +146,25 @@ Install(
 
 - install:
 
-  Logical or "force". If `FALSE`, this will not try to install anything.
-  If `"force"`, then it will force installation of requested packages,
-  mimicking a call to e.g., `install.packages`. If `TRUE`, the default,
+  Logical, `"force"` or `"HEAD"`. If `FALSE`, this will not try to
+  install anything. If `"force"`, then it will force installation of
+  requested packages, mimicking a call to e.g., `install.packages`. If
+  `"HEAD"`, every requested package, GitHub or CRAN, is installed if
+  missing and updated if not current: GitHub packages are checked
+  against the latest commit of their branch, CRAN packages against the
+  newest release, as if each were written `"pkg (HEAD)"`
+  (`"account/repo@branch (HEAD)"` for GitHub). A minimum version (`>=`,
+  `>`) is replaced by the HEAD check, and other requests for the same
+  package are dropped; a package with an exact or maximum version (`==`,
+  `<=`, `<`) is kept as requested. Dependencies follow the usual rules:
+  one is updated only when its installed version fails a version floor,
+  including a floor in the HEAD version of a requested package (like
+  `pak::pak(upgrade = FALSE)`). A package already loaded is installed
+  too, and Require warns to restart R. `UpdateOrInstall()` is the
+  synonym of `Install(..., install = "HEAD")`. If `TRUE`, the default,
   then this function will try to install any missing packages or
-  dependencies.
+  dependencies. Defaults to `getOption("Require.install")`; `Install()`
+  takes only `"force"` or `"HEAD"` from the option.
 
 - require:
 
@@ -158,16 +176,13 @@ Install(
 
 - repos:
 
-  The remote repository (e.g., a CRAN mirror), passed to either
-  `install.packages`, `install_github` or `installVersions`. **When
-  `options(Require.usePak = TRUE)`:** `repos` is added to pak's
+  The remote repository (e.g., a CRAN mirror). `repos` is added to pak's
   repository list via `options(repos)`. However, pak always includes
   CRAN and Bioconductor as built-in defaults regardless of this setting
   – `repos` can only *add* sources, it cannot prevent pak from also
-  searching CRAN. This differs from the default (`usePak = FALSE`)
-  behaviour where `repos` strictly controls which repositories are used.
-  Use [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)
-  to clear pak's download cache if needed.
+  searching CRAN. Use
+  [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html) to
+  clear pak's download cache if needed.
 
 - purge:
 
@@ -261,6 +276,16 @@ installed.
 
 `Install` is the same as `Require(..., require = FALSE)`, for
 convenience.
+
+`UpdateOrInstall(packages, ...)` is exactly
+`Install(packages, install = "HEAD", ...)`: every package named is
+installed if missing, or updated to the latest commit of its GitHub
+branch or the newest CRAN release if it is not current. Dependencies are
+updated only when they fail a version floor, like
+`pak::pak(upgrade = FALSE)`. To update the named packages and *all*
+their dependencies, use
+[`updatePackages()`](https://Require.predictiveecology.org/reference/updatePackages.md)
+with its `packages` argument.
 
 ## Note
 

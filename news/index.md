@@ -1,5 +1,564 @@
 # Changelog
 
+## Require 2.2.0
+
+### Dependency changes
+
+- Require now needs R \>= 4.3 (was 4.1), the oldest R version its checks
+  run on
+  ([\#220](https://github.com/PredictiveEcology/Require/issues/220)).
+- Nine packages that nothing in Require’s code or tests needs are no
+  longer in Suggests (cli, covr, diffobj, fpCompare, pkgcache, rematch2,
+  rlang, roxygen2, waldo), and `rprojroot` is gone too:
+  [`setupOff()`](https://Require.predictiveecology.org/reference/setup.md)
+  now looks for the `*.Rproj` folder with base R.
+- Require’s own downloads from GitHub that use the user’s git
+  credentials now go through `curl` instead of `httr`.
+  [`GETWauthThenNonAuth()`](https://Require.predictiveecology.org/reference/GETWauthThenNonAuth.md)
+  is unchanged and still returns an `httr` response, because the SpaDES
+  packages read it with `httr`; `httr` stays in Suggests for it.
+
+### Removed
+
+- The non-pak install path is gone; pak now resolves and installs
+  everything. `options(Require.usePak = FALSE)` (or
+  `R_REQUIRE_USE_PAK=FALSE`) is ignored, with a warning once per
+  session.
+- The `install.packages` snapshot installer is gone, with its options
+  `Require.snapshotInstaller*`. A snapshot
+  (`Require(packageVersionFile = )`) always installs through pak.
+- `options(Require.useCranCache)` is removed.
+  [`sourcePkgs()`](https://Require.predictiveecology.org/reference/sourcePkgs.md)
+  and
+  [`dlGitHubDESCRIPTION()`](https://Require.predictiveecology.org/reference/DESCRIPTION-helpers.md)
+  are deprecated; `Require.otherPkgs` and `Require.spatialPkgs` no
+  longer affect installation. `sys` is no longer imported.
+
+### New features
+
+- Experimental: `options(Require.cloneMethod = "hardlinkReadOnly")` (or
+  `R_REQUIRE_CLONE_METHOD`) makes `Require.cloneFrom` hard-link the
+  files R itself installed (R code, compiled code, help) instead of
+  copying them, after taking the write permission off the source files.
+  Files a package ships in `inst/` (data files, databases) are still
+  copied, so a package that writes into them is unaffected. The files
+  are then read-only under every name, so an in-place write to one
+  (`file.copy(overwrite = TRUE)`,
+  [`writeBin()`](https://rdrr.io/r/base/readBin.html)) fails instead of
+  emptying it in every library that shares it; installs,
+  [`remove.packages()`](https://rdrr.io/r/utils/remove.packages.html)
+  and clones still work, as they replace files and folders by rename.
+  The default stays `"copy"`. The mode makes the source library’s files
+  read-only too, is never used on Windows or across file systems, and
+  copies any package it cannot chmod or link. See
+  [`?RequireOptions`](https://Require.predictiveecology.org/reference/RequireOptions.md).
+
+- `install = "HEAD"`, or `options(Require.install = "HEAD")`, installs
+  every requested package, GitHub or CRAN, if missing and updates it if
+  not current: to the latest commit of its branch (GitHub) or the newest
+  release (CRAN), as if each were written `"pkg (HEAD)"`. This replaces
+  a minimum version (`>=`), as modules usually write, and other requests
+  for the same package; a package with an exact or maximum version is
+  kept as requested. Dependencies are updated only when they fail a
+  version floor, like `pak::pak(upgrade = FALSE)`. Packages already
+  loaded are installed too, with the usual “Please restart R” warning.
+  New
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
+  is `Install(packages, install = "HEAD", ...)`. Set the option before
+  `setupProject()` to update all of a project’s packages.
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  now also takes `"force"` and `"HEAD"` from `Require.install`.
+
+- [`updatePackages()`](https://Require.predictiveecology.org/reference/updatePackages.md)
+  has a new `packages` argument. `NULL`, the default, updates every
+  installed package as before. Otherwise it installs or updates the
+  named packages and all of their dependencies (recursively) to the
+  latest GitHub commit or CRAN release, like
+  `pak::pak(packages, upgrade = TRUE)`;
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
+  is the `upgrade = FALSE` counterpart.
+  [`updatePackages()`](https://Require.predictiveecology.org/reference/updatePackages.md)
+  now also passes `libPaths` on to
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md).
+
+- Every package cloned by `Require.cloneFrom` is now loaded in a fresh R
+  process after the install. A clone that fails to load is deleted (the
+  source copy is untouched), installed normally instead, and never
+  cloned into that library again. In an interactive session the check
+  runs in the background and the next
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)/[`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  on that library acts on it; in scripts and CI the call waits for it
+  and repairs at once. Compiled packages are no longer cloned from a
+  library on a network drive.
+
+- [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
+  now forwards its arguments to `Install(install = "HEAD")` unevaluated,
+  so unquoted package names work as they do in
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md).
+  The install code now builds the installed-package specs and the
+  `(HEAD)` suffix in one place each.
+
+### Bug fixes
+
+- A GitHub package asked for at `@master` now installs when the
+  repository has renamed that branch to `main` (and the reverse); pak
+  failed with “Can’t find reference
+  [@master](https://github.com/master)”. Require already treated the two
+  names as one in its own GitHub lookups; the ref given to pak now uses
+  the one the repository has. A branch that exists is used as asked.
+
+- Asking for `@master` on a repository that has both `master` and `main`
+  now gets master’s commit, not main’s; a branch whose name starts with
+  “main” (e.g. `maintenance`) is no longer read as `main`.
+
+- [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  now returns `FALSE` for a package that
+  [`require()`](https://rdrr.io/r/base/library.html) could not attach.
+  It returned `TRUE`, after warning that the package would not be
+  attached.
+
+- Cloning from a `Require.cloneFrom` library that holds a broken package
+  no longer deletes anything from that library. Require deleted every
+  folder in it whose package metadata could not be read, including the
+  broken package and any `00LOCK-` folder of an install running at that
+  moment.
+
+- `pakPkgDep()` no longer loops forever when the archived dependencies
+  it adds for a package fail again.
+
+- With git credentials, a failed GitHub download is now retried and
+  returns its own error. It stopped at once with
+  `is.response(x) is not TRUE`.
+
+- [`.downloadFileMasterMainAuth()`](https://Require.predictiveecology.org/reference/dot-downloadFileMasterMainAuth.md)
+  asks for a `master` or `main` url once as `HEAD`, not twice.
+
+- [`setupOff()`](https://Require.predictiveecology.org/reference/setup.md)
+  now follows its `verbose` argument.
+
+- Two GitHub refs for one package on different branches, each with a
+  minimum version, now keep the higher minimum. Require kept whichever
+  came first, so a module’s
+  `PredictiveEcology/mpbutils@development (>= 0.1.3.9003)` was dropped
+  behind another module’s `PredictiveEcology/mpbutils (>= 0.1.2)`, and
+  the installed 0.1.3.9002 was never upgraded.
+
+- When pak’s batch install fails without naming the package at fault,
+  the packages left are installed one at a time as before, but now in
+  dependency order and with the same retry passes as a package pak does
+  name. They were tried once each in the order given, so a package tried
+  before its dependency (BioSIM before J4R, LandR before pemisc) was
+  reported as not installed.
+
+- An exact version together with a minimum and a maximum for the same
+  package, e.g. `c("pkg (==2.0)", "pkg (>=1.0)", "pkg (<=3.0)")`, no
+  longer stops
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  with “invalid argument type”. The exact version is kept when it meets
+  both; otherwise it is dropped as before.
+
+- An exact version and a strict minimum at that same version,
+  `c("pkg (==1.0)", "pkg (>1.0)")`, now keep `pkg (>1.0)`; both were
+  dropped, so the package was left out of the install without a message.
+
+- Of two minimum versions for a package, e.g. `pkg (>2.0)` and
+  `pkg (>=2.0)`, or two maximums, only the stronger is kept; both were
+  kept, and the weaker one could be the one used. An exact version
+  (`==`) that breaks a minimum or maximum is dropped and the inequality
+  kept, with a message, as before; a `>=` kept that way is still pinned
+  to its version, but no longer when a maximum rules that version out.
+
+- A base package asked for with a version,
+  e.g. `Require("stats4 (>= 4.0)")`, is now loaded; it was not, and its
+  result was `NA`.
+
+- The cleanup the examples run at the end now deletes only Require’s
+  folder in the user cache directory
+  (`tools::R_user_dir("Require", "cache")`); it deleted every package’s
+  folder there.
+
+- [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  now always names its result with the packages asked for, as
+  documented. The names were missing whenever each package asked for was
+  found under exactly the name given, e.g. `Require("data.table")`.
+
+- `Require(install = FALSE)` on a base package,
+  e.g. `Require("stats", install = FALSE)`, returns one value for it; it
+  returned a second one, `NA`.
+
+- [`detachAll()`](https://Require.predictiveecology.org/reference/detachAll.md)
+  works again; since 2.0.0 it stopped with “argument”packages” is
+  missing”. It leaves alone the packages R attaches at startup, such as
+  `utils`, which it would otherwise take off the search path. It unloads
+  only the loaded packages that depend on the ones named; it unloaded
+  every loaded package.
+
+- [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  returns its result in the order the packages were asked for; base
+  packages, such as `stats`, came back out of order.
+
+- `pkgDepTopoSort(returnFull = FALSE)` gives each package’s dependencies
+  that are in the set also with `topoSort = FALSE`, where they were
+  empty. Its documentation now says what it does.
+
+- `pkgDepTopoSort(reverse = TRUE, recursive = FALSE)` now gives the
+  direct reverse dependencies; it stopped with “attempt to set an
+  attribute on NULL”.
+
+- The list of available packages is no longer shared, within a session,
+  by two repositories whose urls start with the same 20 characters
+  (after `https://`), such as two dated snapshots on one server. The
+  second repository asked for got the first one’s list, so
+  `Require(upgrade = TRUE)` and exact-version (`==`) requests could be
+  checked against the wrong repository’s versions.
+
+- `pkgDep(recursive = FALSE)` now gives only the direct dependencies;
+  the argument was ignored and the result was always recursive.
+
+- [`pkgDep2()`](https://Require.predictiveecology.org/reference/pkgDep.md)
+  gives an entry for each direct dependency only, as documented: it had
+  one for every package in the tree, the package itself included.
+  [`pkgDepIfDepRemoved()`](https://Require.predictiveecology.org/reference/pkgDepIfDepRemoved.md)
+  now reports what removing a dependency takes away; it read the package
+  itself as the only direct dependency, so it never removed anything.
+
+- [`pkgDep()`](https://Require.predictiveecology.org/reference/pkgDep.md)
+  gives a base package an entry like any other package’s, in the order
+  asked for: empty by default, and with `includeBase = TRUE` the package
+  and its base dependencies, read from R’s own library. A base package
+  was dropped from the result (or, alone, gave an empty `data.table`
+  instead of a list), and with `includeBase = TRUE` it was sent to pak,
+  which hung.
+
+- A GitHub package at `HEAD` (including `@main` and `@master`, which
+  Require treats as `HEAD`) now has its `DESCRIPTION` read from the
+  repository’s default branch. It was read from `master` only, and
+  `main` was never tried; GitHub happens to redirect `master` to the
+  default branch, so this only showed when a repository also had a stale
+  `master` branch.
+
+- The `main`-to-`master` fallback for GitHub downloads no longer builds
+  a `.../repo//main/...` url, and a repository whose name starts with
+  “main” (e.g. `mainstream`) is no longer treated as a `main` branch.
+
+- A failed GitHub download is now retried once, as intended, and
+  reported as an error to the caller: `downloadRepo()` returns that
+  error instead of trying to unzip a file that was never downloaded, and
+  SpaDES.project’s “Is the url misspelled or unavailable?” warning can
+  now appear.
+
+- [`getCRANrepos()`](https://Require.predictiveecology.org/reference/getCRANrepos.md)
+  now returns every repository with the `"@CRAN@"` placeholder resolved,
+  not just the CRAN mirror.
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  uses that value, so with RStudio’s default `repos` and `CRAN_REPO`
+  set, an r-universe in `options(repos)` (needed by `Require.noRemotes`)
+  was dropped from the install.
+
+- A one-part version such as `pkg (>= 3)` no longer stops
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  with “invalid version specification” when the same package is also
+  asked for at another version.
+
+- A truncated file in the GitHub download cache (under 100 bytes) no
+  longer causes every cached `DESCRIPTION` file checked with it to be
+  deleted; only the truncated file is removed and downloaded again
+  (`rmEmptyFiles()`).
+
+- `checkPath(create = TRUE)` now returns a newly made folder in full
+  form on Windows too (it gave the 8.3 short form, e.g. `RUNNER~1`,
+  which did not match
+  [`normPath()`](https://Require.predictiveecology.org/reference/normPath.md)
+  of the same folder); before, only macOS re-normalized after creating.
+
+- Of two strict maximum versions for one package, e.g. `pkg (<1.0)` and
+  `pkg (<2.0)`,
+  [`trimRedundancies()`](https://Require.predictiveecology.org/reference/trimRedundancies.md)
+  now keeps the lower one (`<1.0`); it kept the higher one, so a version
+  the other request excluded could be installed.
+
+- With two or more packages given a maximum version (`<` or `<=`) in one
+  call, each is now pinned against its own maximum. The maximum of one
+  package was applied to the others, so `c("a (<2.0.0)", "b (<3.0.0)")`
+  could install `a` at 2.5.0.
+
+- `Require(upgrade = TRUE)` with several GitHub packages, some `(HEAD)`
+  and some with a version requirement, now downloads a fresh
+  `DESCRIPTION` for each `(HEAD)` package and for each package whose
+  cached one is too old, and only for those. The cached file of a
+  `(HEAD)` package was kept, so its new version was not seen.
+
+- [`.downloadFileMasterMainAuth()`](https://Require.predictiveecology.org/reference/dot-downloadFileMasterMainAuth.md)
+  no longer returns the `GITHUB_PAT` in the names of its result when it
+  downloads a file from a branch other than `main` or `master`.
+
+- With `standAlone = TRUE`, a package that could not be installed is no
+  longer reported as installed because a copy of it is in another
+  library (the one pak is in, or R’s own). Only the project library
+  counts, as it already did when deciding whether to try the CRAN
+  archive.
+
+- [`Require()`](https://Require.predictiveecology.org/reference/Require.md),
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  and
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
+  no longer print “Installed N packages” when pak kept every package as
+  it was. A package counts as kept when pak did not rewrite its
+  `DESCRIPTION` (mtime, size and Built unchanged); a same-version
+  reinstall (for example `install = "HEAD"`) still counts as installed,
+  and still gives the “Please restart R” warning for a loaded package. A
+  kept package is marked `OK; kept (unchanged)` instead of `OK` in the
+  `installResult` column of `returnDetails = TRUE` output; it still
+  loads. The commit of an installed package (RemoteSha, else GithubSHA1)
+  is now read in one place, `installedSHA()`.
+
+- `Require(upgrade = TRUE)` works again; it stopped with “Variable
+  ‘apCachedCols’ is not found” after the non-pak install path was
+  removed
+  ([\#241](https://github.com/PredictiveEcology/Require/issues/241)).
+
+- When an exact version (`pkg (==1.0)`) loses to a strict minimum
+  (`pkg (> 2.0)`), the package is no longer pinned to `== 2.0`, a
+  version the minimum excludes. The `> 2.0` request is kept. A `>=`
+  minimum is still pinned to its lowest version.
+
+- [`setdiffNamed()`](https://Require.predictiveecology.org/reference/setdiffNamed.md)
+  on lists now accepts a non-`NULL` `missingFill`, such as `""`; it
+  stopped with “All elements must be named lists or named vectors”.
+
+- `pkgDepIfDepRemoved()$IfRemoved` now lists the packages that go with
+  each direct dependency, as documented; it listed the ones that stay.
+
+- [`dlArchiveVersionsAvailable()`](https://Require.predictiveecology.org/reference/availableVersions.md)
+  and `available.packagesCached(purge = FALSE)` no longer stop with “use
+  of NULL environment is defunct” when one of them is the first Require
+  function called in a session.
+
+- `Require(pkgs)`, where `pkgs` is a list of package names, uses the
+  packages in the list; it took `pkgs` itself as the name of the
+  package.
+
+- [`setupOff()`](https://Require.predictiveecology.org/reference/setup.md)
+  no longer stops with “No root directory found” when the working
+  directory is not in an RStudio project.
+
+- [`pkgDep()`](https://Require.predictiveecology.org/reference/pkgDep.md)
+  called on its own now turns off an offline mode that Require had set
+  automatically, as
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  does; it stayed on, so later calls were offline too.
+
+- [`modifyList2()`](https://Require.predictiveecology.org/reference/modifyList2.md)
+  on named vectors keeps the later of two elements with the same name,
+  as documented and as it does for lists; it kept the earlier one.
+
+- [`pkgDep()`](https://Require.predictiveecology.org/reference/pkgDep.md)
+  no longer asks `pak` for the same package for ever when `pak` fails
+  with an error it cannot act on (e.g. no network); it now gives up
+  after one retry.
+
+- [`pkgDep()`](https://Require.predictiveecology.org/reference/pkgDep.md)
+  no longer stops with “‘length = 2’ in coercion to ‘logical(1)’” when a
+  package has two or more dependencies that are only in the CRAN
+  archive.
+
+- When `pak` reports a corrupt cached file (“unknown archive type”), the
+  package is kept for a retry after its cache entry is cleared, and a
+  second failure drops only that package; before, the package was
+  dropped at once and a second failure also dropped an unrelated
+  package.
+
+- A pinned version that is no longer current, e.g. `pkg (==1.0)` or a
+  snapshot, is now looked up in the archive of your own CRAN mirror (the
+  one in `options("repos")`) first; only the default mirror was ever
+  used.
+
+- [`dlArchiveVersionsAvailable()`](https://Require.predictiveecology.org/reference/availableVersions.md)
+  no longer sets `options(Require.checkInternet = TRUE)` when a
+  repository has no archive index; it left that set for the rest of the
+  session.
+
+- `Require.cloneFrom` now copies packages and never hard-links them.
+  Hard links made libraries share files, so when two runs cloned into
+  one library at once (2026-11-25), one overwrote the other’s links and
+  emptied 26,525 package files in every library that shared them. Each
+  package is copied into a working folder inside the destination library
+  and renamed into place, so a clone replaces the whole package folder
+  (an existing folder is renamed aside, then removed). The destination
+  library is locked (`00LOCK-RequireClone`, holding its owner’s process
+  id and host) while it is cloned into; the lock is refreshed after each
+  package, and taken over only if its owner has died (or, on another
+  host or on Windows, after six hours). Leftover working folders of an
+  interrupted clone are removed. The pak copy that
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  puts into a project library is a copy now, not a symlink. Copying 195
+  packages took 1-5 s against 0.7 s for hard links, 50 s for pak from
+  its cache and about 15 min for a fresh install. The crancache staging
+  in `doCranCacheCheck()` copies too.
+  [`linkOrCopy()`](https://Require.predictiveecology.org/reference/linkOrCopy.md)
+  is kept, because SpaDES.project imports it, but Require no longer
+  calls it.
+
+- `setLibPaths(updateRprofile = TRUE)` no longer writes a stray `}` into
+  `.Rprofile`, after which R failed at startup with “unexpected ‘else’”
+  (a regression from adding `verbose` to the call in
+  [\#234](https://github.com/PredictiveEcology/Require/issues/234)).
+  Library paths are written as escaped strings, so a Windows path
+  (`C:\Users\...`) no longer breaks the file. The block is now a fixed
+  template rather than the deparsed source of
+  [`setLibPaths()`](https://Require.predictiveecology.org/reference/setLibPaths.md)
+  with lines deleted by count. The start and end markers and header
+  lines are unchanged, so
+  [`setupOff()`](https://Require.predictiveecology.org/reference/setup.md)
+  and existing files work as before.
+
+- `setLibPaths(updateRprofile = TRUE)` now replaces the setLibPaths
+  block already in `.Rprofile` when the new call names a different
+  library (a new folder, a new R version, or a different `standAlone`),
+  with a message. It used to skip silently, so R kept starting on the
+  old library after `setupProject(paths = list(packagePath = ))`
+  changed. An identical call still leaves the file alone. It also now
+  reads the `.Rprofile` it was given, not always `./.Rprofile`.
+
+- Under pak,
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  and
+  [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  no longer fail with “logical subscript too long” when one of the
+  `Require.cloneFrom` libraries (by default those in `R_LIBS`,
+  `R_LIBS_USER` and `R_LIBS_SITE`) holds none of the packages to be
+  installed, as on CI runners.
+
+- Every option in
+  [`RequireOptions()`](https://Require.predictiveecology.org/reference/RequireOptions.md)
+  can be given its startup value by an environment variable named
+  `R_REQUIRE_` plus the option name in upper snake case,
+  e.g. `R_REQUIRE_CLONE_FROM=FALSE` or `R_REQUIRE_USE_PAK=FALSE`. An
+  option already set when Require loads (e.g. in `.Rprofile`) still
+  wins. Useful where `.Rprofile` is not read (`Rscript --vanilla`, CI,
+  containers).
+
+- `Require.cloneFrom` works again, now also under pak (the default), and
+  is on by default (`TRUE`: clone from `R_LIBS`, `R_LIBS_USER` and
+  `R_LIBS_SITE`). A package that is to be installed and is already in
+  one of those libraries, was built under this R version (and, if it has
+  compiled code, for this platform; never on Windows) and meets every
+  version requirement (the user’s and those of the packages pak plans to
+  install) is hard-linked (or copied) instead of downloaded and
+  installed. A GitHub package is cloned only from a copy of the commit
+  pak resolved; a CRAN package never from a GitHub build. A package
+  already in the target library is never overwritten. Set
+  `options(Require.cloneFrom = FALSE)` to turn it off. Cloning had
+  silently done nothing on either path:
+  [`installed.packages()`](https://rdrr.io/r/utils/installed.packages.html)
+  reports `Built` as `R 4.6.1; ...`, which the R-version check did not
+  recognise.
+
+- A GitHub ref with the subfolder before “@” (`Acct/Repo/sub@fix/x`) now
+  reads the whole rest as the branch when the repository is downloaded;
+  it used to get branch `fix` and subfolder `sub/x`.
+
+- A GitHub branch whose name only starts with “main” or “master”
+  (`@maintenance`, `@master-fix`) is no longer rewritten to `HEAD`
+  (`@HEADtenance`).
+
+- Under pak, a GitHub package whose repository is named differently from
+  the package (`RNCan/BioSimClient_R` holds `BioSIM`) is now installed
+  after its GitHub dependencies and no longer reported as not installed.
+  The install levels looked it up by the repository name, so `BioSIM`
+  lost its dependency on `J4R`, was built beside it, and could fail with
+  “dependency ‘J4R’ is not available”. When it did install,
+  identify-and-defer still reported `BioSimClient_R` missing, retried
+  it, tried the CRAN archive, and warned “could not be installed:
+  BioSimClient_R”. The name pak solved for each GitHub ref is now used.
+
+- A GitHub branch name containing “/” can be given as `%2F`
+  (`Acct/Repo@feature%2Fx`); a bare “/” after the branch still starts a
+  subfolder.
+
+- Without pak, a GitHub package on a branch whose name contains “/”
+  (`Acct/Repo@fix/x`) now installs. The branch was cut at the first “/”
+  when the repository was downloaded, and the rest was taken as a
+  subfolder.
+
+- Under pak, a package installed from GitHub (e.g. `Require` itself) and
+  also named in a dependency’s `Remotes` no longer makes the batch
+  resolution fail. The installed copy is pinned as `Require@2.1.1.9001`;
+  when pak reported it as conflicting with
+  `PredictiveEcology/Require@development`, the pin was treated as a
+  GitHub ref and kept, so nothing was removed and resolution fell back
+  to per-package installs, leaving `reproducible` at CRAN 3.2.1 below
+  its `>= 3.2.1.9075` floor.
+
+- Under pak, the pre-install check for unresolved hard dependencies no
+  longer reads the DESCRIPTION of a build that is about to be replaced.
+  A `LandR` 1.2.0.9061 in another library on the path (needing `httr2`,
+  `patchwork`) made the install of `LandR@main` (1.1.4, which needs
+  neither) stop with “depends on (not installed, not in plan)”. The
+  check now applies only when pak resolved the same version as the one
+  installed.
+
+- Under pak, installing from a package snapshot
+  (`Require(packageVersionFile = )`) now installs exactly the refs in
+  the snapshot: pak is asked about those refs with
+  `dependencies = FALSE`, so no package’s `Remotes` is followed and no
+  request is made at another ref. `fireSenseUtils@187033b`’s Remotes
+  (`FOR-CAST/fireregimetools@main`) used to be requested beside the
+  snapshot’s own `fireregimetools@236a765`. Pass `dependencies = TRUE`
+  to also resolve each package’s dependencies as before; a hard
+  dependency that is not in the snapshot is still reported and not
+  installed. The `packageVersionFile` documentation says so
+  (`dependencies = FALSE` did not stop the lookup before).
+
+- Under pak, installing from a package snapshot
+  (`Require(packageVersionFile = )`) now installs a GitHub package at
+  its pinned commit even when another snapshotted package’s Remotes
+  names the same package at a branch. The pin took the branch’s version,
+  so an installed newer commit satisfied it and no downgrade happened
+  (`fireregimetools@236a765... (== 0.1.0.9010)` for a commit at
+  0.1.0.9008); and when pak reported the two as conflicting, the pin
+  could be the one dropped. A pinned commit is also reinstalled when the
+  installed DESCRIPTION’s `RemoteSha`/`GithubSHA1` is another commit at
+  the same version.
+
+- Under pak, a GitHub ref listed twice, once unversioned and once with a
+  version floor (`"PredictiveEcology/LandR@development"` in a project’s
+  packages and `"PredictiveEcology/LandR@development (>= 1.2.0.9046)"`
+  in a module’s reqdPkgs), now keeps the floor. Only the first copy was
+  kept, so an installed LandR 1.2.0.9045 was never upgraded.
+
+- Under pak, a package requested both as a GitHub ref and as plain CRAN
+  refs (`"PredictiveEcology/SpaDES.tools@development"` plus a module’s
+  `"SpaDES.tools (>= 2.0.0)"`) now installs from GitHub. The versioned
+  CRAN ref displaced the unversioned GitHub one, so pak was asked for
+  CRAN `SpaDES.tools@2.1.3.9013`, which does not exist, and the package
+  was never installed.
+
+- A package already installed below its version floor is no longer
+  treated as installed when pak’s identify-and-defer pass decides what
+  to retry. A CRAN `SpaDES.tools` 2.1.3 counted as done while
+  `fireSenseUtils` needed \>= 2.1.3.9008 from GitHub, so the GitHub
+  build was never retried and `fireSenseUtils` failed with “dependency
+  ‘SpaDES.tools’ is not available”.
+
+- [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
+  with no packages (`character(0)`,
+  [`list()`](https://rdrr.io/r/base/list.html)) returns
+  [`logical()`](https://rdrr.io/r/base/logical.html) instead of failing
+  with “object ‘pkgDT’ not found”.
+
+- When a GitHub ref cannot satisfy its own version floor, the warning
+  now names the ref, the branch it resolved to, and the version that
+  branch actually has, rather than only suggesting a lower floor. A
+  GitHub ref pins a branch, so the usual cause is that the ref points at
+  the wrong branch – not that the version does not exist.
+  `FOR-CAST/nrvtools (>= 0.2.11)` resolves to the default branch, which
+  had 0.2.9, and drew “Please change required version e.g., nrvtools
+  (\>=0.2.9)”; 0.2.11 existed the whole time, on `development`. The
+  message pointed away from the fix, which made an ordinary branch
+  mistake look like a silent failure to update. Non-GitHub refs keep the
+  previous message.
+
 ## Require 2.1.1
 
 CRAN release: 2026-09-04

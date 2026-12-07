@@ -167,8 +167,9 @@ servers hosted by Posit.
   similar.
 - uses a local cache of packages (defaults outside the project, but
   inside the user’s home) so multiple projects can install packages
-  quickly without re-downloading from the cloud repositories (see
-  `RequireOptions()$Require.cachePkgDir`)
+  quickly without re-downloading from the cloud repositories (this is
+  pak’s package cache; see
+  [`?cachePkgDir`](https://Require.predictiveecology.org/reference/cacheDir.md))
 - puts all package installing into a compact form, so it can be placed
   within the project source code, enhancing reproducibility and
   transparency
@@ -191,8 +192,8 @@ versions.
 ### Current release
 
 [![R build
-status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=master)](https://github.com/PredictiveEcology/Require/actions)
-[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/master/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
+status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
+[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from CRAN:**
 
@@ -230,10 +231,9 @@ install.packages("Require", repose = "https://predictiveecology.r-universe.dev")
 
 ## Basic usage
 
-`Require` is a wrapper around functions `utils::install packages` and
-one of the main function to load packages,
-[`base::require`](https://rdrr.io/r/base/library.html). Like
-`install.packages`, it is vectorized on package names.
+`Require` is a wrapper around `pak`, which installs packages, and
+[`base::require`](https://rdrr.io/r/base/library.html), which loads
+them. Like `install.packages`, it is vectorized on package names.
 
 ``` r
 
@@ -344,14 +344,12 @@ filename is accepted.
 
 ### Using local package cache
 
-When installing on many machines on a network, having a local cache can
-speed up installations. By default, this is activated, with a message
-upon package load as to where the cache folder is. Setting
-`options("Require.cachePkgDir" = "somePath")` will move it to that
-location; or setting `options("Require.cachePkgDir" = NULL)` will turn
-caching off. By default, binaries will be saved on Windows. Also by
-default, binaries will be *built* on the fly on \*nix systems and this
-binary will be cached for even faster installs later.
+`Require` installs through `pak`, so it uses pak’s package cache.
+[`cachePkgDir()`](https://Require.predictiveecology.org/reference/cacheDir.md)
+returns its location. To move it, set the `R_USER_CACHE_DIR` environment
+variable before R starts.
+[`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)
+empties it.
 
 ### Keeping up to date
 
@@ -372,9 +370,8 @@ wholesale updating.
 `Require` package offers a simple package focused around a single
 function that is “rerun-tolerant”, i.e., it will take sufficiently
 little time to execute that it can be left in your script so it is run
-every time, even for ongoing work. The package has two dependencies
-(`data.table` and `sys`) and so can be used to install packages without
-interfering with itself.
+every time, even for ongoing work. It depends on `data.table` and `pak`
+(plus `callr` and `processx`, which `pak` uses).
 
 ## Contributions
 

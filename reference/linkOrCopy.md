@@ -22,3 +22,10 @@ fileRenameOrMove(from, to)
 
   Logical. If `FALSE`, the default, then it will try `file.link` first,
   then `file.copy`, omitting the `file.symlink` step
+
+## Details
+
+Hard links make two paths share one file, so a write to either changes
+both. Require no longer uses `linkOrCopy()` (clones are copies); it
+stays because other packages import it. Do not use it for files that are
+later written in place.

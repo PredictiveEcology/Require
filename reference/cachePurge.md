@@ -46,16 +46,13 @@ purgeCache(packages = FALSE, repos = getOption("repos"))
 
 - repos:
 
-  The remote repository (e.g., a CRAN mirror), passed to either
-  `install.packages`, `install_github` or `installVersions`. **When
-  `options(Require.usePak = TRUE)`:** `repos` is added to pak's
+  The remote repository (e.g., a CRAN mirror). `repos` is added to pak's
   repository list via `options(repos)`. However, pak always includes
   CRAN and Bioconductor as built-in defaults regardless of this setting
   – `repos` can only *add* sources, it cannot prevent pak from also
-  searching CRAN. This differs from the default (`usePak = FALSE`)
-  behaviour where `repos` strictly controls which repositories are used.
-  Use [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)
-  to clear pak's download cache if needed.
+  searching CRAN. Use
+  [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html) to
+  clear pak's download cache if needed.
 
 ## Value
 
@@ -65,9 +62,8 @@ Run for its side effect, namely, all cached objects are removed.
 
 With `packages = TRUE`, the package binary cache is also cleared by
 calling
-[`cacheClearPackages()`](https://Require.predictiveecology.org/reference/clearRequire.md)
-– which under `usePak = TRUE` (the default) delegates to
-[`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html), and
-under the legacy path walks Require's bookkeeping dir directly.
+[`cacheClearPackages()`](https://Require.predictiveecology.org/reference/clearRequire.md),
+which delegates to
+[`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html).
 
 `purgeCache()` is a deprecated alias.

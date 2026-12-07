@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -139,7 +139,7 @@
 <li>can take snapshots, keeping version information for reinstallation on another machine/system. See below and <code><a href="reference/pkgSnapshot.html">?pkgSnapshot</a></code>
 </li>
 <li>can use both binary or source installs; yet overrides a user request where this is likely inappropriate, e.g., <code>Rcpp</code> often fails when installed on Linux from a binary package manager. Spatial packages are similar.</li>
-<li>uses a local cache of packages (defaults outside the project, but inside the user’s home) so multiple projects can install packages quickly without re-downloading from the cloud repositories (see <code>RequireOptions()$Require.cachePkgDir</code>)</li>
+<li>uses a local cache of packages (defaults outside the project, but inside the user’s home) so multiple projects can install packages quickly without re-downloading from the cloud repositories (this is pak’s package cache; see <code><a href="reference/cacheDir.html">?cachePkgDir</a></code>)</li>
 <li>puts all package installing into a compact form, so it can be placed within the project source code, enhancing reproducibility and transparency</li>
 <li>If using the function <code><a href="reference/Require.html">Require::Require</a></code>, runs <code>require</code> on every package, in order, as supplied to <code>packages</code> argument</li>
 </ul>
@@ -158,7 +158,7 @@
 <div class="section level3">
 <h3 id="current-release">Current release<a class="anchor" aria-label="anchor" href="#current-release"></a>
 </h3>
-<p><a href="https://github.com/PredictiveEcology/Require/actions" class="external-link"><img src="https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=master" alt="R build status"></a> <a href="https://app.codecov.io/gh/PredictiveEcology/Require" class="external-link"><img src="https://codecov.io/gh/PredictiveEcology/Require/branch/master/graph/badge.svg" alt="codecov"></a></p>
+<p><a href="https://github.com/PredictiveEcology/Require/actions" class="external-link"><img src="https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main" alt="R build status"></a> <a href="https://app.codecov.io/gh/PredictiveEcology/Require" class="external-link"><img src="https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg" alt="codecov"></a></p>
 <p><strong>Install from CRAN:</strong></p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"Require"</span><span class="op">)</span></span></code></pre></div>
@@ -184,7 +184,7 @@
 <div class="section level2">
 <h2 id="basic-usage">Basic usage<a class="anchor" aria-label="anchor" href="#basic-usage"></a>
 </h2>
-<p><code>Require</code> is a wrapper around functions <code>utils::install packages</code> and one of the main function to load packages, <code><a href="https://rdrr.io/r/base/library.html" class="external-link">base::require</a></code>. Like <code>install.packages</code>, it is vectorized on package names.</p>
+<p><code>Require</code> is a wrapper around <code>pak</code>, which installs packages, and <code><a href="https://rdrr.io/r/base/library.html" class="external-link">base::require</a></code>, which loads them. Like <code>install.packages</code>, it is vectorized on package names.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">require</a></span><span class="op">(</span><span class="st"><a href="https://Require.predictiveecology.org">"Require"</a></span><span class="op">)</span><span class="op">)</span> <span class="op">{</span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"Require"</span><span class="op">)</span><span class="op">}</span> <span class="co"># sadly, Require can't install itself</span></span>
 <span><span class="fu">Require</span><span class="fu">::</span><span class="fu"><a href="reference/Require.html">Require</a></span><span class="op">(</span><span class="st">"data.table"</span><span class="op">)</span></span>
@@ -271,7 +271,7 @@
 <div class="section level3">
 <h3 id="using-local-package-cache">Using local package cache<a class="anchor" aria-label="anchor" href="#using-local-package-cache"></a>
 </h3>
-<p>When installing on many machines on a network, having a local cache can speed up installations. By default, this is activated, with a message upon package load as to where the cache folder is. Setting <code>options("Require.cachePkgDir" = "somePath")</code> will move it to that location; or setting <code>options("Require.cachePkgDir" = NULL)</code> will turn caching off. By default, binaries will be saved on Windows. Also by default, binaries will be <em>built</em> on the fly on *nix systems and this binary will be cached for even faster installs later.</p>
+<p><code>Require</code> installs through <code>pak</code>, so it uses pak’s package cache. <code><a href="reference/cacheDir.html">cachePkgDir()</a></code> returns its location. To move it, set the <code>R_USER_CACHE_DIR</code> environment variable before R starts. <code><a href="https://pak.r-lib.org/reference/cache.html" class="external-link">pak::cache_clean()</a></code> empties it.</p>
 </div>
 <div class="section level3">
 <h3 id="keeping-up-to-date">Keeping up to date<a class="anchor" aria-label="anchor" href="#keeping-up-to-date"></a>
@@ -285,7 +285,7 @@
 <div class="section level1">
 <h1 id="conclusion">Conclusion<a class="anchor" aria-label="anchor" href="#conclusion"></a>
 </h1>
-<p><code>Require</code> package offers a simple package focused around a single function that is “rerun-tolerant”, i.e., it will take sufficiently little time to execute that it can be left in your script so it is run every time, even for ongoing work. The package has two dependencies (<code>data.table</code> and <code>sys</code>) and so can be used to install packages without interfering with itself.</p>
+<p><code>Require</code> package offers a simple package focused around a single function that is “rerun-tolerant”, i.e., it will take sufficiently little time to execute that it can be left in your script so it is run every time, even for ongoing work. It depends on <code>data.table</code> and <code>pak</code> (plus <code>callr</code> and <code>processx</code>, which <code>pak</code> uses).</p>
 <div class="section level2">
 <h2 id="contributions">Contributions<a class="anchor" aria-label="anchor" href="#contributions"></a>
 </h2>

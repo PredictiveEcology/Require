@@ -39,8 +39,7 @@ function just returns what the path would be.
 |----|----|----|----|
 | Function | What it holds | Default location | Knob |
 | `cacheDir()` | Require-internal bookkeeping (SHA DB, mirrors.csv, pkgDep cache) | `tools::R_user_dir("Require", "cache")` | `R_REQUIRE_CACHE` |
-| `cachePkgDir()` | Package binary tarballs | pak's `cache_summary()$cachepath` (pak mode) | `R_USER_CACHE_DIR` (via pak) |
-| `cachePkgDir()` | Package binary tarballs | `<cacheDir>/packages/<Rver>` (legacy) | `R_REQUIRE_CACHE` |
+| `cachePkgDir()` | Package binary tarballs | pak's `cache_summary()$cachepath` | `R_USER_CACHE_DIR` (via pak) |
 
 Both defaults flow from
 [`tools::R_user_dir()`](https://rdrr.io/r/tools/userdir.html), so
@@ -49,22 +48,15 @@ caches to sibling subdirectories of `/some/path/R/` – pak's cache lands
 in `pkgcache/pkg/`, Require's in `Require/`. That's the one-knob way to
 set up a shared cache across machines or R versions.
 
-## How `cachePkgDir()` changes with `usePak`
+## `cachePkgDir()`
 
-- `getOption("Require.usePak", TRUE)` (default):
+Thin wrapper over `pak::cache_summary()$cachepath`. The directory is
+owned by pak/pkgcache; location is controlled by `R_USER_CACHE_DIR`
+(read at pak's subprocess spawn time). Default:
+`tools::R_user_dir("pkgcache", "cache")/pkg`.
 
-  Thin wrapper over `pak::cache_summary()$cachepath`. The directory is
-  owned by pak/pkgcache; location is controlled by `R_USER_CACHE_DIR`
-  (read at pak's subprocess spawn time). Default:
-  `tools::R_user_dir("pkgcache", "cache")/pkg`.
-
-- `usePak = FALSE` (legacy):
-
-  Returns `<cacheDir>/packages/<Rver>`, controlled by `R_REQUIRE_CACHE`.
-
-Require-internal bookkeeping files always live next to the legacy path
-(`<cacheDir>/packages/<Rver>`) regardless of `usePak` – pak doesn't know
-about them and would treat them as stray files.
+Require-internal bookkeeping files live in `<cacheDir>/packages/<Rver>`
+– pak doesn't know about them and would treat them as stray files.
 
 ## Deprecations
 

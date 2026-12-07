@@ -128,11 +128,10 @@ pkgDep(
 
 - returnFull:
 
-  Logical. Primarily useful when `reverse = TRUE`. If `TRUE`, then then
-  all installed packages will be searched. If `FALSE`, the default, only
-  packages that are currently in the
-  [`search()`](https://rdrr.io/r/base/search.html) path and passed in
-  `packages` will be included in the possible reverse dependencies.
+  Logical. If `TRUE`, the default, each list element holds all of that
+  package's dependencies (or, with `reverse = TRUE`, all the installed
+  packages that depend on it). If `FALSE`, it holds only those that are
+  themselves in `packages`.
 
 - recursive:
 
@@ -197,16 +196,13 @@ pkgDep(
 
 - repos:
 
-  The remote repository (e.g., a CRAN mirror), passed to either
-  `install.packages`, `install_github` or `installVersions`. **When
-  `options(Require.usePak = TRUE)`:** `repos` is added to pak's
+  The remote repository (e.g., a CRAN mirror). `repos` is added to pak's
   repository list via `options(repos)`. However, pak always includes
   CRAN and Bioconductor as built-in defaults regardless of this setting
   – `repos` can only *add* sources, it cannot prevent pak from also
-  searching CRAN. This differs from the default (`usePak = FALSE`)
-  behaviour where `repos` strictly controls which repositories are used.
-  Use [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)
-  to clear pak's download cache if needed.
+  searching CRAN. Use
+  [`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html) to
+  clear pak's download cache if needed.
 
 - keepVersionNumber:
 

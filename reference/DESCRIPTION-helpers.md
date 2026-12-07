@@ -64,4 +64,6 @@ downloaded DESCRIPTION file in a `DESCFile` column.
 
 ## Details
 
-`dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com
+`dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com. It
+is deprecated: `Require` no longer uses it, as dependencies are resolved
+by pak.

@@ -24,6 +24,6 @@ getCRANrepos(repos = NULL, ind)
 
 ## Value
 
-The `repos` option as it is after the call: a named character vector of
-repository URLs, with a resolved CRAN mirror in place of the `"@CRAN@"`
-placeholder. Called partly for its side effect of setting that option.
+`repos` (by default the `repos` option), with a CRAN mirror in place of
+the `"@CRAN@"` placeholder and every other repository kept. Also sets
+the `repos` option the same way.

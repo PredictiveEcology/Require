@@ -167,8 +167,9 @@ servers hosted by Posit.
   similar.
 - uses a local cache of packages (defaults outside the project, but
   inside the user’s home) so multiple projects can install packages
-  quickly without re-downloading from the cloud repositories (see
-  `RequireOptions()$Require.cachePkgDir`)
+  quickly without re-downloading from the cloud repositories (this is
+  pak’s package cache; see
+  [`?cachePkgDir`](https://Require.predictiveecology.org/reference/cacheDir.md))
 - puts all package installing into a compact form, so it can be placed
   within the project source code, enhancing reproducibility and
   transparency
@@ -191,8 +192,8 @@ versions.
 ### Current release
 
 [![R build
-status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=master)](https://github.com/PredictiveEcology/Require/actions)
-[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/master/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
+status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
+[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from CRAN:**
 
@@ -230,10 +231,9 @@ install.packages("Require", repose = "https://predictiveecology.r-universe.dev")
 
 ## Basic usage
 
-`Require` is a wrapper around functions `utils::install packages` and
-one of the main function to load packages,
-[`base::require`](https://rdrr.io/r/base/library.html). Like
-`install.packages`, it is vectorized on package names.
+`Require` is a wrapper around `pak`, which installs packages, and
+[`base::require`](https://rdrr.io/r/base/library.html), which loads
+them. Like `install.packages`, it is vectorized on package names.
 
 ``` r
 
@@ -344,14 +344,12 @@ filename is accepted.
 
 ### Using local package cache
 
-When installing on many machines on a network, having a local cache can
-speed up installations. By default, this is activated, with a message
-upon package load as to where the cache folder is. Setting
-`options("Require.cachePkgDir" = "somePath")` will move it to that
-location; or setting `options("Require.cachePkgDir" = NULL)` will turn
-caching off. By default, binaries will be saved on Windows. Also by
-default, binaries will be *built* on the fly on \*nix systems and this
-binary will be cached for even faster installs later.
+`Require` installs through `pak`, so it uses pak’s package cache.
+[`cachePkgDir()`](https://Require.predictiveecology.org/reference/cacheDir.md)
+returns its location. To move it, set the `R_USER_CACHE_DIR` environment
+variable before R starts.
+[`pak::cache_clean()`](https://pak.r-lib.org/reference/cache.html)
+empties it.
 
 ### Keeping up to date
 
@@ -372,9 +370,8 @@ wholesale updating.
 `Require` package offers a simple package focused around a single
 function that is “rerun-tolerant”, i.e., it will take sufficiently
 little time to execute that it can be left in your script so it is run
-every time, even for ongoing work. The package has two dependencies
-(`data.table` and `sys`) and so can be used to install packages without
-interfering with itself.
+every time, even for ongoing work. It depends on `data.table` and `pak`
+(plus `callr` and `processx`, which `pak` uses).
 
 ## Contributions
 
@@ -395,6 +392,7 @@ this project.
 
 - [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
   [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
   : Require: Installing and Loading R Packages for Reproducible
   Workflows
 
@@ -403,14 +401,6 @@ this project.
   :
 
   `Require` options
-
-- [`availablePackagesOverride()`](https://Require.predictiveecology.org/reference/availablePackagesOverride.md)
-  : Create a custom "available.packages" object
-
-- [`availableVersionOK()`](https://Require.predictiveecology.org/reference/availableVersionOK.md)
-  :
-
-  Needs `VersionOnRepos`, `versionSpec` and `inequality` columns
 
 - [`dlArchiveVersionsAvailable()`](https://Require.predictiveecology.org/reference/availableVersions.md)
   [`available.packagesCached()`](https://Require.predictiveecology.org/reference/availableVersions.md)
@@ -467,9 +457,6 @@ this project.
 - [`envPkgCreate()`](https://Require.predictiveecology.org/reference/envPkgCreate.md)
   : 1st level –\> create the .pkgEnv object in Require
 
-- [`envPkgDepDESCFileCreate()`](https://Require.predictiveecology.org/reference/envPkgDepDESCFileCreate.md)
-  : 3rd level for DESCRIPTIONFile
-
 - [`envPkgDepDepsCreate()`](https://Require.predictiveecology.org/reference/envPkgDepDepsCreate.md)
   : 3rd level for deps \#############################################
 
@@ -479,24 +466,11 @@ this project.
   [`extractPkgGitHub()`](https://Require.predictiveecology.org/reference/extractPkgName.md)
   : Extract info from package character strings
 
-- [`getDeps()`](https://Require.predictiveecology.org/reference/getDeps.md)
-  :
-
-  The `packages` argument may have up to 4 pieces of information for
-  GitHub packages: name, repository, branch, version. For CRAN-alikes,
-  it will only be 2 pieces: name, version. There can also be an
-  inequality or equality, if there is a version.
-
 - [`internetExists()`](https://Require.predictiveecology.org/reference/internetExists.md)
   : Internet Exists query
 
 - [`invertList()`](https://Require.predictiveecology.org/reference/invertList.md)
   : Invert a 2-level list
-
-- [`joinToAvailablePackages()`](https://Require.predictiveecology.org/reference/joinToAvailablePackages.md)
-  :
-
-  Join a data.table with a `Package` column to `available.packages`
 
 - [`linkOrCopy()`](https://Require.predictiveecology.org/reference/linkOrCopy.md)
   [`fileRenameOrMove()`](https://Require.predictiveecology.org/reference/linkOrCopy.md)
@@ -507,7 +481,6 @@ this project.
 
 - [`messageDF()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
   [`messageVerbose()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
-  [`messageVerboseCounter()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
   : Use message to print a clean square data structure
 
 - [`modifyList2()`](https://Require.predictiveecology.org/reference/modifyList2.md)
@@ -540,14 +513,6 @@ this project.
   [`pkgSnapshot2()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md)
   : Take a snapshot of all the packages and version numbers
 
-- [`rmBase()`](https://Require.predictiveecology.org/reference/rmBase.md)
-  :
-
-  Recursive function to remove `.basePkgs`
-
-- [`rversions`](https://Require.predictiveecology.org/reference/rversions.md)
-  : R versions
-
 - [`setLibPaths()`](https://Require.predictiveecology.org/reference/setLibPaths.md)
   :
 
@@ -568,15 +533,6 @@ this project.
 - [`sourcePkgs()`](https://Require.predictiveecology.org/reference/sourcePkgs.md)
   : A list of R packages that should likely be installed from Source,
   not Binary
-
-- [`splitKeepOrderAndDTIntegrity()`](https://Require.predictiveecology.org/reference/splitKeepOrderAndDTIntegrity.md)
-  :
-
-  `split` for a data.table that keeps integrity of a column of lists of
-  data.table objects
-
-- [`sysInstallAndDownload()`](https://Require.predictiveecology.org/reference/sysInstallAndDownload.md)
-  : download.files or install.packages in a separate process
 
 - [`tempdir2()`](https://Require.predictiveecology.org/reference/tempdir2.md)
   : Make a temporary (sub-)directory

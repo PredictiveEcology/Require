@@ -25,7 +25,7 @@ If a user sets to -1 with this numeric approach, they can avoid all messaging.">
 
     <a class="navbar-brand me-2" href="../index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,17 +69,7 @@ If a user sets to <code>-1</code> with this numeric approach, they can avoid all
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">messageDF</span><span class="op">(</span><span class="va">df</span>, <span class="va">round</span>, verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span>, verboseLevel <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">messageVerbose</span><span class="op">(</span><span class="va">...</span>, verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span>, verboseLevel <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu">messageVerboseCounter</span><span class="op">(</span></span>
-<span>  pre <span class="op">=</span> <span class="st">""</span>,</span>
-<span>  post <span class="op">=</span> <span class="st">""</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span>,</span>
-<span>  verboseLevel <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  counter <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  total <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  minCounter <span class="op">=</span> <span class="fl">1</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">messageVerbose</span><span class="op">(</span><span class="va">...</span>, verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span>, verboseLevel <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -112,26 +102,6 @@ which this message will show.</p></dd>
 <code>dependencies</code>. This can be used with <code>install_githubArgs</code> or
 <code>install.packageArgs</code> which give individual options for those 2 internal
 function calls.</p></dd>
-
-
-<dt id="arg-pre">pre<a class="anchor" aria-label="anchor" href="#arg-pre"></a></dt>
-<dd><p>A single text string to paste before the counter</p></dd>
-
-
-<dt id="arg-post">post<a class="anchor" aria-label="anchor" href="#arg-post"></a></dt>
-<dd><p>A single text string to paste after the counter</p></dd>
-
-
-<dt id="arg-counter">counter<a class="anchor" aria-label="anchor" href="#arg-counter"></a></dt>
-<dd><p>An integer indicating which iteration is being done</p></dd>
-
-
-<dt id="arg-total">total<a class="anchor" aria-label="anchor" href="#arg-total"></a></dt>
-<dd><p>An integer indicating the total number to be done.</p></dd>
-
-
-<dt id="arg-mincounter">minCounter<a class="anchor" aria-label="anchor" href="#arg-mincounter"></a></dt>
-<dd><p>An integer indicating the minimum (i.e,. starting value)</p></dd>
 
 </dl></div>
     <div class="section level2">

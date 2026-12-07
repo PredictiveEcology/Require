@@ -65,9 +65,9 @@ trimRedundancies(c("data.table", "data.table (>= 1.14.0)"))
 #>       Package        packageFullName versionSpec inequality hasInequality
 #>        <char>                 <char>      <char>     <char>        <lgcl>
 #> 1: data.table data.table (>= 1.14.0)      1.14.0         >=          TRUE
-#>    keep44 isEquals oppositeInequals hasEqualsAndInequals hasVers
-#>     <int>   <lgcl>           <lgcl>               <lgcl>  <lgcl>
-#> 1:      1    FALSE            FALSE                FALSE    TRUE
+#>    keep44 isEquals hasEqualsAndInequals oppositeInequals hasVers
+#>     <int>   <lgcl>               <lgcl>           <lgcl>  <lgcl>
+#> 1:      1    FALSE                FALSE            FALSE    TRUE
 #>    atLeastOneWithVersionSpec
 #>                       <lgcl>
 #> 1:                      TRUE

@@ -9,7 +9,7 @@ and Github packages."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,7 +46,8 @@ and Github packages.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">updatePackages</span><span class="op">(</span></span>
 <span>  libPaths <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/libPaths.html" class="external-link">.libPaths</a></span><span class="op">(</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>,</span>
 <span>  purge <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span></span>
+<span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"Require.verbose"</span><span class="op">)</span>,</span>
+<span>  packages <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -69,6 +70,16 @@ be. If -1 or -2, then as little verbosity as possible. If 0 or FALSE,
 then minimal outputs; if <code>1</code> or TRUE, more outputs; <code>2</code> even more. NOTE: in
 <code>Require</code> function, when <code>verbose &gt;= 2</code>, also returns details as if
 <code>returnDetails = TRUE</code> (for backwards compatibility).</p></dd>
+
+
+<dt id="arg-packages">packages<a class="anchor" aria-label="anchor" href="#arg-packages"></a></dt>
+<dd><p><code>NULL</code>, the default, updates every package installed in <code>libPaths</code>.
+Otherwise, a character vector of packages (as for <code><a href="Require.html">Require()</a></code>): these are
+updated, or installed if missing, together with all of their dependencies
+(recursively), each to the latest GitHub commit of its branch or the latest CRAN
+release, like <code>pak::pak(packages, upgrade = TRUE)</code>. To update only the named
+packages, and a dependency only when it fails a version floor, use
+<code><a href="Require.html">UpdateOrInstall()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

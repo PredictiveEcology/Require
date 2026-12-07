@@ -20,16 +20,6 @@ messaging.
 messageDF(df, round, verbose = getOption("Require.verbose"), verboseLevel = 1)
 
 messageVerbose(..., verbose = getOption("Require.verbose"), verboseLevel = 1)
-
-messageVerboseCounter(
-  pre = "",
-  post = "",
-  verbose = getOption("Require.verbose"),
-  verboseLevel = 1,
-  counter = 1,
-  total = 1,
-  minCounter = 1
-)
 ```
 
 ## Arguments
@@ -61,26 +51,6 @@ messageVerboseCounter(
   `dependencies`. This can be used with `install_githubArgs` or
   `install.packageArgs` which give individual options for those 2
   internal function calls.
-
-- pre:
-
-  A single text string to paste before the counter
-
-- post:
-
-  A single text string to paste after the counter
-
-- counter:
-
-  An integer indicating which iteration is being done
-
-- total:
-
-  An integer indicating the total number to be done.
-
-- minCounter:
-
-  An integer indicating the minimum (i.e,. starting value)
 
 ## Value
 

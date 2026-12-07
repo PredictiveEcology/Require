@@ -12,6 +12,7 @@
 
 - [`Require()`](https://Require.predictiveecology.org/reference/Require.md)
   [`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
   : Require: Installing and Loading R Packages for Reproducible
   Workflows
 
@@ -20,14 +21,6 @@
   :
 
   `Require` options
-
-- [`availablePackagesOverride()`](https://Require.predictiveecology.org/reference/availablePackagesOverride.md)
-  : Create a custom "available.packages" object
-
-- [`availableVersionOK()`](https://Require.predictiveecology.org/reference/availableVersionOK.md)
-  :
-
-  Needs `VersionOnRepos`, `versionSpec` and `inequality` columns
 
 - [`dlArchiveVersionsAvailable()`](https://Require.predictiveecology.org/reference/availableVersions.md)
   [`available.packagesCached()`](https://Require.predictiveecology.org/reference/availableVersions.md)
@@ -84,9 +77,6 @@
 - [`envPkgCreate()`](https://Require.predictiveecology.org/reference/envPkgCreate.md)
   : 1st level –\> create the .pkgEnv object in Require
 
-- [`envPkgDepDESCFileCreate()`](https://Require.predictiveecology.org/reference/envPkgDepDESCFileCreate.md)
-  : 3rd level for DESCRIPTIONFile
-
 - [`envPkgDepDepsCreate()`](https://Require.predictiveecology.org/reference/envPkgDepDepsCreate.md)
   : 3rd level for deps \#############################################
 
@@ -96,24 +86,11 @@
   [`extractPkgGitHub()`](https://Require.predictiveecology.org/reference/extractPkgName.md)
   : Extract info from package character strings
 
-- [`getDeps()`](https://Require.predictiveecology.org/reference/getDeps.md)
-  :
-
-  The `packages` argument may have up to 4 pieces of information for
-  GitHub packages: name, repository, branch, version. For CRAN-alikes,
-  it will only be 2 pieces: name, version. There can also be an
-  inequality or equality, if there is a version.
-
 - [`internetExists()`](https://Require.predictiveecology.org/reference/internetExists.md)
   : Internet Exists query
 
 - [`invertList()`](https://Require.predictiveecology.org/reference/invertList.md)
   : Invert a 2-level list
-
-- [`joinToAvailablePackages()`](https://Require.predictiveecology.org/reference/joinToAvailablePackages.md)
-  :
-
-  Join a data.table with a `Package` column to `available.packages`
 
 - [`linkOrCopy()`](https://Require.predictiveecology.org/reference/linkOrCopy.md)
   [`fileRenameOrMove()`](https://Require.predictiveecology.org/reference/linkOrCopy.md)
@@ -124,7 +101,6 @@
 
 - [`messageDF()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
   [`messageVerbose()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
-  [`messageVerboseCounter()`](https://Require.predictiveecology.org/reference/messageVerbose.md)
   : Use message to print a clean square data structure
 
 - [`modifyList2()`](https://Require.predictiveecology.org/reference/modifyList2.md)
@@ -157,14 +133,6 @@
   [`pkgSnapshot2()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md)
   : Take a snapshot of all the packages and version numbers
 
-- [`rmBase()`](https://Require.predictiveecology.org/reference/rmBase.md)
-  :
-
-  Recursive function to remove `.basePkgs`
-
-- [`rversions`](https://Require.predictiveecology.org/reference/rversions.md)
-  : R versions
-
 - [`setLibPaths()`](https://Require.predictiveecology.org/reference/setLibPaths.md)
   :
 
@@ -185,15 +153,6 @@
 - [`sourcePkgs()`](https://Require.predictiveecology.org/reference/sourcePkgs.md)
   : A list of R packages that should likely be installed from Source,
   not Binary
-
-- [`splitKeepOrderAndDTIntegrity()`](https://Require.predictiveecology.org/reference/splitKeepOrderAndDTIntegrity.md)
-  :
-
-  `split` for a data.table that keeps integrity of a column of lists of
-  data.table objects
-
-- [`sysInstallAndDownload()`](https://Require.predictiveecology.org/reference/sysInstallAndDownload.md)
-  : download.files or install.packages in a separate process
 
 - [`tempdir2()`](https://Require.predictiveecology.org/reference/tempdir2.md)
   : Make a temporary (sub-)directory

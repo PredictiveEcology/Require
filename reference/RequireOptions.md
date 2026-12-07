@@ -32,46 +32,48 @@ below, and `newValue` is a new value to give the option. Sometimes these
 options can be placed in the user's `.Rprofile` file so they persist
 between sessions.
 
+Each option can also be given a startup value with an environment
+variable: `R_REQUIRE_` followed by the option name in upper case with
+words separated by `_`, e.g. `R_REQUIRE_CLONE_FROM=FALSE` for
+`Require.cloneFrom` or `R_REQUIRE_OFFLINE_MODE=TRUE` for
+`Require.offlineMode`. `TRUE` and `FALSE` are read as logical, a number
+as a number when the option is numeric, and anything else as a
+comma-separated character vector. An option already set when `Require`
+loads (e.g., in `.Rprofile`) takes precedence. The exception is
+`cachePkgDir`, which uses `R_REQUIRE_PKG_CACHE`.
+
 The following options are likely of interest to most users:
 
 - `install`:
 
-  Default: `TRUE`. This is the default argument to `Require`, but does
-  not affect `Install`. If this is `FALSE`, then no installations will
-  be attempted, and missing packages will result in an error.
+  Default: `TRUE`. This is the default argument to `Require`. If this is
+  `FALSE`, then no installations will be attempted, and missing packages
+  will result in an error. `"force"` reinstalls the requested packages.
+  `"HEAD"` installs every requested package, GitHub or CRAN, if missing,
+  and updates it if not current: to the latest commit of its branch
+  (GitHub, as if written `"account/repo@branch (HEAD)"`) or the newest
+  release (CRAN). This replaces a minimum version, `>=`; exact or
+  maximum versions are kept. Dependencies are updated only when they
+  fail a version floor. Loaded packages are installed too, with a
+  warning to restart R.
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md)
+  is the synonym; e.g. `options(Require.install = "HEAD")` before
+  `setupProject()` to update all the project's packages. `Install`
+  ignores `TRUE`/`FALSE` here (it always installs) but uses `"force"`
+  and `"HEAD"`.
 
 - `cachePkgDir`:
 
-  Deprecated, and ignored under `Require.usePak = TRUE` (the default):
-  redirect pak's package cache with the `R_USER_CACHE_DIR` environment
-  variable instead. `R_REQUIRE_PKG_CACHE` is deprecated for the same
-  reason. Both are still honoured when `Require.usePak = FALSE`.
-  Default:
-  [`cacheGetOptionCachePkgDir()`](https://Require.predictiveecology.org/reference/cacheGetOptionCachePkgDir.md),
-  which must be either a path or a logical. To turn off package caching,
-  set this to `FALSE`. This can be set using an environment variable
-  e.g., `Sys.setenv(R_REQUIRE_PKG_CACHE = "somePath")`, or
-  `Sys.setenv(R_REQUIRE_PKG_CACHE = "TRUE")`; if that is not set, then
-  an either a path or logical option
-  (`options(Require.cachePkgDir = "somePath")` or
-  `options(Require.cachePkgDir = TRUE)`). If `TRUE`, the default folder
-  location
-  [`cachePkgDir()`](https://Require.predictiveecology.org/reference/cacheDir.md)
-  will be used. If this is `TRUE` or a path is provided, then binary and
-  source packages will be cached here. Subsequent downloads of same
-  package will use local copy. Default is to have packages not be cached
-  locally so each install of the same version will be from the original
-  source, e.g., CRAN, GitHub.
+  Deprecated and ignored: redirect pak's package cache with the
+  `R_USER_CACHE_DIR` environment variable instead. `R_REQUIRE_PKG_CACHE`
+  is deprecated for the same reason.
 
 - `otherPkgs`:
 
-  Default: A character vector of packages that are generally more
-  successful if installed from Source on Unix-alikes. Since there are
-  repositories that offer binary packages builds for Linux (e.g.,
-  RStudio Package Manager), the vector of package names indicated here
-  will default to a standard CRAN repository, forcing a source install.
-  See also `spatialPkgs` option, which does the same for spatial
-  packages.
+  Deprecated. Has no effect on installation; it is only returned by the
+  deprecated
+  [`sourcePkgs()`](https://Require.predictiveecology.org/reference/sourcePkgs.md).
+  See also `spatialPkgs`.
 
 - `noRemotes`:
 
@@ -98,41 +100,76 @@ The following options are likely of interest to most users:
 
 - `cloneFrom`:
 
-  Default: `NULL`. A path to an existing package library. When set, any
-  package that is already installed there at the version being requested
-  is copied or hard-linked into the destination library instead of being
-  downloaded and installed, which is much faster when populating a new
-  project library on a machine that already has the packages. Only
-  packages that need no compilation and were built under a compatible R
-  version are cloned; the rest go through the normal install machinery,
-  as do `pak`, `callr`, `processx` and `cli`, whose native helper
-  executables do not survive a file-by-file copy. Has no effect under
-  `Require.usePak = TRUE` (the default): cloning lives in the legacy
-  (non-pak) install path, so this option is consulted only when
-  `Require.usePak = FALSE`.
+  Default: `TRUE`. Libraries to clone packages from: any package that is
+  to be installed and is already in one of them, in a usable form, is
+  copied (never hard-linked, so a write to one library cannot change
+  another) into the destination library instead of being downloaded and
+  installed, which is much faster when populating a new project library.
+  `TRUE` means the libraries R starts a session from (`R_LIBS`,
+  `R_LIBS_USER`, `R_LIBS_SITE`); a character vector names the libraries;
+  `FALSE` or `NULL` turns cloning off. The destination library and R's
+  own `.Library` are never used. Only copies built under the same R
+  minor version are cloned; a copy with compiled code also has to have
+  been built for this platform and be in a library on a local disk, and
+  is never cloned on Windows. After the install, every clone is loaded
+  in a fresh R process; one that fails is deleted, installed normally,
+  and never cloned into that library again. In an interactive session
+  this check runs in the background and the next
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)/[`Install()`](https://Require.predictiveecology.org/reference/Require.md)
+  on that library acts on it; otherwise the call waits for it. Never
+  cloned: `pak`, `callr`, `processx` or `cli`, whose native helper
+  executables do not survive a file-by-file copy, and never a copy that
+  is mid-install or unreadable. A package already in the destination
+  library is never overwritten. A GitHub package is cloned only from a
+  copy of the same commit; a CRAN package never from a development
+  (GitHub) build. A copy is used when its version meets the user's
+  requirement and those of every package pak plans to install; of
+  several copies, the version pak resolved is preferred, then the
+  highest.
+
+- `cloneMethod`:
+
+  Default: `"copy"`. How `cloneFrom` puts a package into the destination
+  library: `"copy"` copies every file. `"hardlinkReadOnly"` is
+  experimental: each file that R itself installed (R code, compiled
+  code, help, metadata) is hard-linked, not copied, after the write
+  permission is taken off the *source* file. Files the package ships in
+  its `inst/` folder (data files, databases) are copied as usual,
+  because a package may write into those. Permissions belong to the
+  file, not to a name for it, so the file is read-only in every library
+  that shares it, and writing into it in place
+  (`file.copy(overwrite = TRUE)`,
+  [`writeBin()`](https://rdrr.io/r/base/readBin.html), `cat >`) is an
+  error instead of silently emptying the file in all of them. Replacing
+  a file or folder by renaming one over it, as R's installer and
+  `Require` do, needs only a writable folder and still works, as do
+  [`remove.packages()`](https://rdrr.io/r/utils/remove.packages.html)
+  and [`unlink()`](https://rdrr.io/r/base/unlink.html). **This mode
+  changes the source library: its package files become read-only, so any
+  tool that edits an installed package's files in place (a package that
+  writes into its own folder at run time, a manual edit) now fails there
+  and in every clone.** Installing a newer version into either library
+  gives that library its own new files; the other keeps the old ones.
+  Space is saved and cloning is faster, but nothing is shared across
+  file systems or on Windows, where a package is copied; a package that
+  cannot be chmodded or linked (a symlink in it, a source you do not
+  own) is copied too, never left half-linked. Also set by the
+  environment variable `R_REQUIRE_CLONE_METHOD`.
 
 - `downloadTimeout`:
 
   Default: `300L` (seconds). Used as the floor for `options("timeout")`
-  during GitHub source-archive downloads in the legacy (non-pak) install
-  path. R's stock 60-second timeout is too short for slow connections
-  fetching multi-MB zips. Has no effect under `Require.usePak = TRUE`,
-  which delegates downloads to pak's own libcurl client.
+  while `Require` itself downloads a file from GitHub
+  ([`.downloadFileMasterMainAuth()`](https://Require.predictiveecology.org/reference/dot-downloadFileMasterMainAuth.md)).
+  R's stock 60-second timeout is too short for slow connections. Package
+  installs are downloaded by pak's own client and are not affected.
 
 - `spatialPkgs`:
 
-  Default: A character vector of packages that are generally more
-  successful if installed from Source on Unix-alikes. Since there are
-  repositories that offer binary packages builds for Linux (e.g., Posit
-  Package Manager), the vector of package names indicated here will
-  default to a standard CRAN repository, forcing a source install. See
-  also `otherPkgs` option, which does the same for non-spatial packages.
-
-- `useCranCache`:
-
-  Default: `FALSE`. A user can optionally use the locally cached
-  packages that are available due to a user's use of the `crancache`
-  package.
+  Deprecated. Has no effect on installation; it is only returned by the
+  deprecated
+  [`sourcePkgs()`](https://Require.predictiveecology.org/reference/sourcePkgs.md).
+  See also `otherPkgs`.
 
 - `checkInternet`:
 
@@ -154,14 +191,9 @@ The following options are likely of interest to most users:
 
 - `installPackagesSys`:
 
-  Default: `2L`. Legacy (non-pak) path only. `0` installs in-process
-  with
-  [`install.packages()`](https://rdrr.io/r/utils/install.packages.html);
-  a non-zero value runs builds and installs through the `sys` package in
-  a subprocess; `2` additionally performs the CRAN downloads itself
-  rather than leaving them to
-  [`install.packages()`](https://rdrr.io/r/utils/install.packages.html).
-  Requires the `sys` package.
+  Default: `2L`. A remnant of the removed non-pak path. Its one
+  remaining effect: when non-zero, updating `Require` itself is reported
+  as needing a restart of R.
 
 - `offlineMode`:
 
@@ -175,21 +207,6 @@ The following options are likely of interest to most users:
   Default: `"packageVersions.txt"`. The default file path used by
   [`pkgSnapshot()`](https://Require.predictiveecology.org/reference/pkgSnapshot.md)
   when writing a snapshot.
-
-- `snapshotInstaller`:
-
-  Default: `"pak"`. Which installer to use for a snapshot install.
-  `"install.packages"` selects the pre-pak chain, which is retained but
-  no longer developed. See
-  [`?pkgSnapshot`](https://Require.predictiveecology.org/reference/pkgSnapshot.md)
-  for the rest of the snapshot-installer options.
-
-- `snapshotInstallerUsePPM`:
-
-  Default: `TRUE`. Prepend a Posit Package Manager binary repository
-  when installing a snapshot through the `install.packages` chain. PPM
-  serves macOS binaries by content-negotiating the `R/<version>`
-  User-Agent.
 
 - `standAlone`:
 
@@ -210,10 +227,9 @@ The following options are likely of interest to most users:
 
 - `usePak`:
 
-  Default: `TRUE`. Use pak to resolve and install packages. `FALSE`
-  selects the pre-pak path. Several options apply only to that path and
-  do nothing under the default: `cachePkgDir`, `cloneFrom`,
-  `downloadTimeout` and `installPackagesSys`.
+  Deprecated. The non-pak install path has been removed and pak is
+  always used. Setting this to `FALSE` gives a warning once per session
+  and is otherwise ignored.
 
 - `verbose`:
 

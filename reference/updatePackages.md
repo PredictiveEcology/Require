@@ -9,7 +9,8 @@ Github packages.
 updatePackages(
   libPaths = .libPaths()[1],
   purge = FALSE,
-  verbose = getOption("Require.verbose")
+  verbose = getOption("Require.verbose"),
+  packages = NULL
 )
 ```
 
@@ -31,6 +32,18 @@ updatePackages(
   minimal outputs; if `1` or TRUE, more outputs; `2` even more. NOTE: in
   `Require` function, when `verbose >= 2`, also returns details as if
   `returnDetails = TRUE` (for backwards compatibility).
+
+- packages:
+
+  `NULL`, the default, updates every package installed in `libPaths`.
+  Otherwise, a character vector of packages (as for
+  [`Require()`](https://Require.predictiveecology.org/reference/Require.md)):
+  these are updated, or installed if missing, together with all of their
+  dependencies (recursively), each to the latest GitHub commit of its
+  branch or the latest CRAN release, like
+  `pak::pak(packages, upgrade = TRUE)`. To update only the named
+  packages, and a dependency only when it fails a version floor, use
+  [`UpdateOrInstall()`](https://Require.predictiveecology.org/reference/Require.md).
 
 ## Value
 
