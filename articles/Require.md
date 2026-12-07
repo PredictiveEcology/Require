@@ -5,16 +5,16 @@
 [`base::library`](https://rdrr.io/r/base/library.html),
 [`base::require`](https://rdrr.io/r/base/library.html), as well as
 [`pak::pkg_install`](https://pak.r-lib.org/reference/pkg_install.html),
-`remotes::install_github`, and `versions::install_version`, plus the
-snapshotting capabilities of `renv`. It takes its name from the idea
-that a user could simply have one line named from the `require` function
-that would load a package, but in this case it will also install the
-package if necessary. Set it and forget it. This means that even if a
-user has a dependency that is removed from CRAN (“archived”), the line
-will still work. Because it can be done in one line, it becomes
-relatively easy to share, which facilitates, for example, making
-reprexes for debugging. This package can be a key part of a reproducible
-workflow.
+[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html),
+and `versions::install_version`, plus the snapshotting capabilities of
+`renv`. It takes its name from the idea that a user could simply have
+one line named from the `require` function that would load a package,
+but in this case it will also install the package if necessary. Set it
+and forget it. This means that even if a user has a dependency that is
+removed from CRAN (“archived”), the line will still work. Because it can
+be done in one line, it becomes relatively easy to share, which
+facilitates, for example, making reprexes for debugging. This package
+can be a key part of a reproducible workflow.
 
 ## Principles used in `Require`
 

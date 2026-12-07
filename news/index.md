@@ -2,6 +2,8 @@
 
 ## Require 2.1.1
 
+CRAN release: 2026-09-04
+
 ### Bug fixes
 
 - `splitGitRepo()` now takes the branch from whatever follows `@` rather
@@ -1734,7 +1736,7 @@ CRAN release: 2022-09-23
 - install CRAN packages using vectorized `install.packages` –\> much
   faster
 - now uses internal `installGithubPackage` instead of
-  `remotes::install_github`
+  [`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html)
 - this previous means that all installations use `install.packages`
   directly
 - remove dependency on `remotes`

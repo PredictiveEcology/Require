@@ -11,9 +11,10 @@ status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge
 [`base::library`](https://rdrr.io/r/base/library.html),
 [`base::require`](https://rdrr.io/r/base/library.html), as well as
 [`pak::pkg_install`](https://pak.r-lib.org/reference/pkg_install.html),
-`remotes::install_github`, and `versions::install_version`, plus the
-snapshotting capabilities of `renv`. It takes its name from the idea
-that a user could simply have one line like this:
+[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html),
+and `versions::install_version`, plus the snapshotting capabilities of
+`renv`. It takes its name from the idea that a user could simply have
+one line like this:
 
 ``` r
 

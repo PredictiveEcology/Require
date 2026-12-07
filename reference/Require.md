@@ -270,15 +270,19 @@ attribute `attr(obj, "Require")` to the output of this function.
 
 ## GitHub Package
 
-Follows `remotes::install_github` standard. As with
-`remotes::install_github`, it is not possible to specify a past version
-of a GitHub package unless that version is a tag or the user passes the
-SHA that had that package version. Similarly, if a developer does a
-local install e.g., via `pkgload::install`, of an active project, this
-package will not be able know of the GitHub state, and thus
-`pkgSnapshot` will not be able to recover this state as there is no SHA
-associated with a local installation. Use `Require` (or
-`remotes::install_github`) to create a record of the GitHub state.
+Follows
+[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html)
+standard. As with
+[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html),
+it is not possible to specify a past version of a GitHub package unless
+that version is a tag or the user passes the SHA that had that package
+version. Similarly, if a developer does a local install e.g., via
+`pkgload::install`, of an active project, this package will not be able
+know of the GitHub state, and thus `pkgSnapshot` will not be able to
+recover this state as there is no SHA associated with a local
+installation. Use `Require` (or
+[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html))
+to create a record of the GitHub state.
 
 ## Package Snapshots
 
