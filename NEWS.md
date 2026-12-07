@@ -26,6 +26,8 @@
 
 ## Bug fixes
 
+* A GitHub package asked for at `@master` now installs when the repository has renamed that branch to `main` (and the reverse); pak failed with "Can't find reference @master". Require already treated the two names as one in its own GitHub lookups; the ref given to pak now uses the one the repository has. A branch that exists is used as asked.
+* Asking for `@master` on a repository that has both `master` and `main` now gets master's commit, not main's; a branch whose name starts with "main" (e.g. `maintenance`) is no longer read as `main`.
 * `Require()` now returns `FALSE` for a package that `require()` could not attach. It returned `TRUE`, after warning that the package would not be attached.
 * Cloning from a `Require.cloneFrom` library that holds a broken package no longer deletes anything from that library. Require deleted every folder in it whose package metadata could not be read, including the broken package and any `00LOCK-` folder of an install running at that moment.
 * `pakPkgDep()` no longer loops forever when the archived dependencies it adds for a package fail again.

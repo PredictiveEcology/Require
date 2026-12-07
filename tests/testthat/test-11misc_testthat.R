@@ -18,8 +18,14 @@ test_that("test 11", {
   # pak surfaces a misspelled GitHub user as a warning, not an error.
   # Require's pak-path archive fallback now appends the same spelling hint
   # the non-pak path emits, so the user gets actionable guidance.
-  expect_true(any(grepl(.txtDidYouSpell, warns, fixed = TRUE)),
-              info = paste("warns =", paste(warns, collapse = " | ")))
+  # If Install() stops instead, say why: `warns` was never assigned, and the
+  # only message was "object 'warns' not found" (macOS CI, 2026-12-05).
+  if (!is.null(err)) {
+    fail(paste0("Install() stopped with an error: ", conditionMessage(err)))
+  } else {
+    expect_true(any(grepl(.txtDidYouSpell, warns, fixed = TRUE)),
+                info = paste("warns =", paste(warns, collapse = " | ")))
+  }
 
   notOnCranOrCI <- getOption("Require.notOnCranOrCI")
   notOnCranOrCIInteractive <- getOption("Require.notOnCranOrCIInteractive")

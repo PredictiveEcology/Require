@@ -700,6 +700,55 @@ test_that("getSHAfromGitHub reads the commit of a branch from the repository's g
   expect_error(f("acct", "private", "dev"), "Did you spell.+acct/private@dev")
 })
 
+test_that("getSHAfromGitHub takes the asked-for one of master and main first, and can say which it used", {
+  localNoGitHubAccess()
+  shaMain <- strrep("a", 40)
+  shaMaster <- strrep("b", 40)
+  shaMaint <- strrep("c", 40)
+  local_mocked_bindings(
+    download.file = fakeDownloadFile(list(
+      "repos/acct/both/git/refs" = fakeGitRefs(c(main = shaMain, master = shaMaster)),
+      "repos/acct/old/git/refs" = fakeGitRefs(c(master = shaMaster)),
+      "repos/acct/mt/git/refs" = fakeGitRefs(c(main = shaMain, maintenance = shaMaint)))),
+    .package = "Require")
+  f <- Require:::getSHAfromGitHub
+
+  ## both exist: each name gets its own commit (master got main's)
+  expect_identical(f("acct", "both", "master"), shaMaster)
+  expect_identical(f("acct", "both", "main"), shaMain)
+  ## a branch whose name starts with "main" is not main (it got main's commit)
+  expect_identical(f("acct", "mt", "maintenance"), shaMaint)
+  ## returnBranch: the branch the commit came from
+  expect_identical(f("acct", "old", "main", returnBranch = TRUE), "master")
+  expect_identical(f("acct", "both", "master", returnBranch = TRUE), "master")
+  expect_identical(f("acct", "mt", "master", returnBranch = TRUE), "main")
+})
+
+test_that("masterMainToExisting gives pak the one of master and main the repository has", {
+  asked <- character()
+  local_mocked_bindings(
+    getSHAfromGitHubMemoise = function(acct, repo, br, verbose, returnBranch) {
+      asked <<- c(asked, paste0(acct, "/", repo, "@", br))
+      expect_true(returnBranch)
+      switch(repo, renamed = "main", oldname = "master", kept = br, offline = stop("no internet"))
+    },
+    .package = "Require")
+  f <- function(x) Require:::masterMainToExisting(x, verbose = -2)
+
+  ## the one pak failed on: "Can't find reference @master" (LandR.CS, 2026-12)
+  expect_identical(f("acct/renamed@master (>= 0.0.2.0002)"), "acct/renamed@main (>= 0.0.2.0002)")
+  expect_identical(f("acct/oldname@main"), "acct/oldname@master")
+  ## the branch exists, or GitHub cannot be asked: as it was
+  expect_identical(f("acct/kept@master"), "acct/kept@master")
+  expect_identical(f("acct/offline@master"), "acct/offline@master")
+  expect_length(asked, 4)
+  ## nothing to ask about: another branch, no branch, CRAN
+  asked <- character()
+  expect_identical(f(c("acct/renamed@maintenance", "acct/renamed@development", "acct/renamed", "data.table (>= 1.0)")),
+                   c("acct/renamed@maintenance", "acct/renamed@development", "acct/renamed", "data.table (>= 1.0)"))
+  expect_length(asked, 0)
+})
+
 test_that("getSHAfromGitHubMemoise asks GitHub once, and reads its saved answers when offline", {
   localNoGitHubAccess()
   shaDev <- strrep("b", 40)
