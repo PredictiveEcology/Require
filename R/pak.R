@@ -301,6 +301,8 @@ pakErrorHandling <- function(err, pkg, packages, verbose = getOption("Require.ve
         packages2 <- pakCacheDeleteTryAgain(pkg2 = pkg2, packages = packages, whRm = whRm)
         if (!identical(length(packages2), length(packages)))
           packages <- packages[-whRm]
+        ## done: falling through removed `whRm` a second time, from the refs that were left
+        break
       }
       # For "Failed to build source package X" errors, the ANSI-based splitting
       # (spl[2] = ANSI escape pattern) fails when as.character(err) has no ANSI codes
@@ -454,177 +456,6 @@ pakErrorHandling <- function(err, pkg, packages, verbose = getOption("Require.ve
   packages
 }
 
-pakPkgSetup <- function(pkgs, doDeps, verbose = getOption("Require.verbose")) {
-
-  # rm spaces
-  pkgs <- gsub(" {0,3}(\\()(..{0,1}) {0,4}(.+)(\\))", " \\1\\2\\3\\4", pkgs)
-
-  if (TRUE) {
-    deps <- list()
-    deps <- pkgDep(pkgs, which = doDeps) # |> Cache()
-
-    depsFlat <- unlist(unname(deps))
-    depsFlat <- unique(depsFlat)
-    pkgDT <- toPkgDTFull(depsFlat)
-    if (FALSE) {
-      setorderv(pkgDT, "Package")
-      a <- pkgDT[, any(any(grep("==", inequality)) & any(grep(">=", inequality))), by = "Package"][V1 %in% TRUE]
-      a <- pkgDT[a, on = "Package"]
-      a <- a[!is.na(inequality)]
-    }
-    pkgDT <- trimRedundancies(pkgDT)
-    pkgs <- pkgDT$packageFullName
-
-  }
-  # Convert equals to @
-  whLT <- grep("<", pkgs)
-  whEquals <- whEquals(pkgs) # grep("==", pkgs)
-  isGH <- isGH(pkgs) # grepl("^[[:alpha:]]+/.+", pkgs)
-
-  if (length(whLT)) {
-    vers <- Map(pkg = pkgs[whLT], isGH = isGH[whLT], function(pkg, isGH) {
-      pkgDT <- toPkgDTFull(pkg)
-      if (isGH) {
-        his <- pakCall(pak::pkg_deps(trimVersionNumber(pkg)), verbose)
-        his <- his[his$package %in% extractPkgName(pkg), ]
-        setnames(his, old = "version", new = "Version")
-      } else {
-        his <- pakCall(pak::pkg_history(trimVersionNumber(pkg)), verbose)
-      }
-      versOK <- compareVersion2(his$Version, pkgDT$versionSpec, pkgDT$inequality)
-      if (all(versOK %in% FALSE)) {
-        warning(msgPleaseChangeRqdVersion(trimVersionNumber(pkg), ">=", names(versOK)))
-        NA
-      } else {
-        keep <- max(which(versOK))
-        his[keep, ]$Version
-      }
-
-    })
-    NAvers <- is.na(vers)
-    if (any(NAvers)) {# means none available
-      pkgs <- pkgs[-whLT[NAvers]]
-      whLT <- whLT[!NAvers]
-      # need redo these
-      whEquals <- whEquals(pkgs) # grep("==", pkgs)
-      isGH <- isGH(pkgs) # grepl("^[[:alpha:]]+/.+", pkgs)
-    } else {
-      pkgs[whLT] <- gsub("\\(<={0,1}(.+)\\)", paste0("(==", vers, ")"), pkgs[whLT])
-    }
-  }
-
-  ind <- seq_along(pkgs)
-
-  whEquals <- sort(c(whEquals, whLT))
-
-  whGH <- which(isGH)
-
-  isGT <- isGT(pkgs) # grepl(">", pkgs)
-  whGT <- which(isGT)
-
-  whHEAD <- grep("\\(HEAD\\)", pkgs)
-
-  whAlreadyColoned <- grep("::", pkgs)
-
-  whNormal <- ind[-sort(c(whEquals, whGT, whLT, whHEAD, whGH, whAlreadyColoned))]
-
-  if (length(whEquals))
-    pkgs[whEquals] <- equalsToAt(pkgs[whEquals])
-    # pkgs[whEquals] <- gsub(" {0,3}\\(== {0,4}(.+)\\)", "@\\1", pkgs[whEquals])
-  if (length(whLT))
-    pkgs[whLT] <- lessThanToAt(pkgs[whLT], verbose = verbose)
-    # pkgs[whLT] <- gsub(" {0,3}\\(<= {0,4}(.+)\\)", "@\\1", pkgs[whLT])
-  if (length(whHEAD))
-    pkgs[whHEAD] <- HEADtoNone(pkgs[whHEAD])
-    # pkgs[whHEAD] <- gsub(" {0,3}\\(HEAD\\)", "", pkgs[whHEAD])
-
-  if (length(whNormal))
-    pkgs[whNormal] <- paste0("any::", pkgs[whNormal])
-
-  pkgsForDESCRIPTIONFile <- if (length(whGT)) pkgs[whGT] else character()
-  pkgsForDirect <- if (length(whGT)) pkgs[-whGT] else pkgs
-
-  list(DESC = pkgsForDESCRIPTIONFile, direct = pkgsForDirect)
-}
-
-
-pakRequire <- function(packages, libPaths, doDeps, upgrade, verbose, packagesOrig) {
-  if (!requireNamespace("pak")) stop("Please install pak")
-
-  packages <- unique(packages)
-  packages <- packages[!extractPkgName(packages) %in% .basePkgs]
-
-  pkgs <- list()
-  for (i in 1:15) {
-  # while(!identical(packages, pkgs) ) {
-    pkgs <- packages
-    if (length(pkgs)) {
-      pkgsList <- pakPkgSetup(pkgs, doDeps = doDeps)
-      td3 <- tempdir3()
-      on.exit({unlink(dirname(td3))}, add = TRUE)
-      dfile <- DESCRIPTIONfileFromModule(verbose = -2,
-                                         packageFolderName = td3,
-                                         .txtDummyPackage,
-                                         md = list(name = .txtDummyPackage, description = .txtDummyPackage,
-                                                   version = list(a = 1, dummy = "0.0.1"),
-                                                   authors =
-                                                     'person(given = "Eliot",
-                             family = "McIntire",
-                             role = c("aut", "cre"),
-                             email = "eliot.mcintire@canada.ca",
-                             comment = c(ORCID = "0000-0002-6914-8316"))'
-                                         ),
-                                         deps = pkgsList$DESC,
-                                         hasNamespaceFile = FALSE)
-      err <- try(outs <- pakCall(pak::pak(c(
-        paste0("deps::", td3),
-        pkgsList$direct
-      ), lib = libPaths[1], ask = FALSE,
-
-      # already done in pakPkgSetup # doDeps,
-      # FALSE doesn't work when `deps::` is used
-      dependencies = doDeps,
-      upgrade = upgrade), verbose),
-      silent = TRUE)
-
-      if (!is(err, "try-error"))
-        break
-
-      # deal with errors
-      packages <- pakErrorHandling(err, pkgs, packages, verbose = verbose)
-      if (length(packages) == 0)
-        stop(err)
-
-    } else {
-      outs <- list()
-      break
-    }
-  }
-
-  pkgDT <- try(as.data.table(outs))
-  ## Checked before the subset below, not after: subsetting a try-error object
-  ## errors on its own and the guard never ran.
-  if (is(pkgDT, "try-error"))
-    stop("Require could not assemble pak's install results into a table. ",
-         "This usually means pak returned an unexpected shape for one or more ",
-         "packages. Re-run with `options(Require.verbose = 2)` to see pak's ",
-         "raw output, and please report it at ",
-         "https://github.com/PredictiveEcology/Require/issues with that output.")
-  pkgDT <- pkgDT[package != paste0(.txtDummyPackage, "-deps")]
-  setnames(pkgDT, old = c("package", "status"), new = c("Package", "installResult"))
-  loadSequence <- match(extractPkgName(packagesOrig), pkgDT$Package)
-  loadSequence <- na.omit(loadSequence)
-  pkgDT[loadSequence, loadOrder := seq_along(loadSequence)]
-  # if it didn't fail, then it is OK
-  pkgDT[is.na(pkgDT$installed), needInstall := .txtInstall]
-  set(pkgDT, NULL, c("installedVersionOK", "availableVersionOK"), TRUE)
-  pkgDT[, packageFullName := Package]
-}
-
-whEquals <- function(pkgs) {
-  grep("==", pkgs)
-}
-
 isGH <- function(pkgs) {
   ## Shared with extractPkgGitHub(); see .ghRefRegex in R/extract.R for why
   ## these two must not have separate definitions.
@@ -655,6 +486,31 @@ pakConstraintSatisfied <- function(installedVer, versionSpec, inequality,
                                         inequality  = inequality))
   }
   satisfies
+}
+
+# Packages installed in `lib` that also meet every version requirement `pkgDT` records for them
+# (columns Package, versionSpec, inequality; packages without a requirement just need to be there).
+# identify-and-defer asks "is it still missing?" with this. Asking by name alone treated a package
+# installed below its floor as done, so it was never retried: in CI a CRAN SpaDES.tools 2.1.3
+# satisfied "installed" while fireSenseUtils needed >= 2.1.3.9008 from GitHub, and fireSenseUtils
+# then failed with "dependency 'X' is not available" (fireSense_SpreadFit #31, 2026-09-23).
+.pakSatisfiedInstalled <- function(lib, pkgDT) {
+  ip <- tryCatch(installed.packages(lib.loc = lib, noCache = TRUE), error = function(e) NULL)
+  if (is.null(ip) || !NROW(ip)) return(character(0))
+  pkgs <- unname(ip[, "Package"])
+  vers <- unname(ip[, "Version"])
+  ok <- rep(TRUE, length(pkgs))
+  if (NROW(pkgDT) && all(c("Package", "versionSpec", "inequality") %in% names(pkgDT))) {
+    hasReq <- !is.na(pkgDT$versionSpec) & nzchar(pkgDT$versionSpec) &
+      !is.na(pkgDT$inequality) & nzchar(pkgDT$inequality)
+    for (i in which(hasReq)) {
+      j <- match(pkgDT$Package[i], pkgs)
+      if (is.na(j) || !ok[j]) next
+      ok[j] <- isTRUE(compareVersion2(vers[j], versionSpec = pkgDT$versionSpec[i],
+                                      inequality = pkgDT$inequality[i]))
+    }
+  }
+  pkgs[ok]
 }
 
 # For each plain CRAN ref in `pkgsForPak` that names a package currently
@@ -693,23 +549,12 @@ pinInstalledForPak <- function(pkgsForPak, libPaths, resolvedPkgs = NULL) {
 }
 
 pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
-                      keepVersionNumber, verbose = getOption("Require.verbose")) {
+                      keepVersionNumber, verbose = getOption("Require.verbose"), recursive = TRUE) {
   if (!requireNamespace("pak")) stop("Please install pak")
 
   deps <- list()
 
   packagesOrig <- packages
-
-  useCache <- FALSE
-  if (useCache) {
-    depsList <- get0("depsList", envir = pakEnv())
-    haveAlready <- NULL
-    if (!is.null(depsList)) {
-      haveAlready <- match(packages, names(depsList)) |> na.omit()
-      packages <- packages[-haveAlready]
-    }
-
-  }
 
   deps <- Map(pkg1 = packages, function(pkg1) {
     reposOrig <- getOption("repos")
@@ -717,8 +562,8 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       options(repos = reposOrig)
     }, add = TRUE)
     pkgOrig <- pkg1
+    pkg1 <- masterMainToExisting(pkg1, verbose = verbose)
     pkg <- pkg1
-    valExtra <- list()
     wh <- ifelse(any(grepl("suggests", tolower(unlist(which)))), TRUE,
                  ifelse(length(which), NA, FALSE))
 
@@ -739,11 +584,6 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       } else {
         pkg <- equalsToAt(pkg)
         pkg2 <- lessThanToAt(pkg, verbose = verbose) # can remove a pkg if not an option
-      }
-      if (length(pkg2) == 0) {
-        pkg1 <- pkg2
-        val <- character()
-        break
       }
       if (any(notGH)) pkg[notGH] <- pkg2
 
@@ -773,16 +613,24 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
         }
       }
       if (is(val, "try-error")) {
+        triedBefore <- pkg %in% pkgDone
         pkgDone <- unique(c(pkg, pkgDone))
         pkgOrig2 <- pkg
         pkg <- pakErrorHandling(val, pkg, pkg, verbose = verbose)
+        ## the same ref failed twice and nothing about it was changed: asking again loops forever
+        if (triedBefore && identical(pkg, pkgOrig2)) pkg <- character()
         if (length(pkg)) {
           if (length(pkg) > length(pkgOrig2)) {
             # New archive url:: refs added for transitive deps.
             # Add to supplement so they're passed in the next pak::pkg_deps call,
             # but don't update pkg1 (the main package hasn't changed).
-            newRefs <- setdiff(pkg, pkgOrig2)
-            supplement <- unique(c(supplement, newRefs))
+            newRefs <- setdiff(pkg, c(pkgOrig2, supplement))
+            if (!length(newRefs)) { # the same archive refs failed again: asking again loops forever
+              pkg1 <- character()
+              val <- character()
+              next
+            }
+            supplement <- c(supplement, newRefs)
             pkgDone <- pkgDone[pkgDone != pkgOrig2]  # allow retry of main pkg with wh=NA
           } else {
             pkg1[1] <- pkg
@@ -792,42 +640,15 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
           val <- character()
         }
       } else {
-        if (length(pkg1) > 1) {
-          valExtra <- append(list(val), valExtra)
-        }
         pkg1 <- pkg1[-1]
         break
       }
-    }
-    if (length(valExtra)) {
-      if (!requireNamespace("tibble")) stop("Please install tibble")
-      valExtra <- do.call(rbind, valExtra)
-      newDeps <- append(val$deps, valExtra$deps)
-      newDeps <- do.call(rbind, newDeps)
-      data.table::setDT(newDeps)
-      newDeps <- newDeps[newDeps[, .I[max(version) == version], by = "ref"]$V1,]
-      whOverride <- which(newDeps$ref %in% valExtra$package)
-      newDeps <- newDeps[whOverride, ref := valExtra$ref]
-      newDeps <- tibble::as_tibble(newDeps)
-      val$deps <- list(newDeps)
     }
 
     val
 
   }
   )
-
-  if (useCache) {
-
-    if (!is.null(haveAlready)) {
-      newList <- Map(x = packagesOrig, function(x) list())
-      newList[names(depsList)] <- depsList
-      if (NROW(deps))
-        newList[-haveAlready] <- deps
-      deps <- newList
-    }
-    assign("depsList", deps, envir = pakEnv())
-  }
 
   hasDeps <- lengths(deps) > 0
   if (simplify %in% TRUE && any(hasDeps)) {
@@ -849,7 +670,12 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
       dep
     })
     deps[hasDeps] <- Map(dep = deps[hasDeps], packFullName = packagesOrig[hasDeps], function(dep, packFullName) {
-      rr <- rbindlist(dep$deps) # only gets 1st order dependencies; still need self
+      # pak gives a row for every package in the tree, each with its own direct dependencies:
+      # all of them is the recursive list; the requested package's row alone is the first order.
+      # (After an archive retry, deps is one merged table, so it stays recursive.)
+      firstOrder <- !isTRUE(recursive) && length(dep$deps) == NROW(dep)
+      rr <- rbindlist(if (firstOrder) dep$deps[dep$package %in% extractPkgName(packFullName)] else dep$deps)
+      # still need self
       rr <- unique(rr)
       # rr <- rr[tolower(type) %in%  setdiff(tolower(unlist(which)), "suggests")]
       rr <- packageFullNameFromPkgVers(rr)
@@ -859,7 +685,8 @@ pakPkgDep <- function(packages, which, simplify, includeSelf, includeBase,
         # plain package name so that extractPkgName() and allNeeded checks work.
         # The version constraint (op + version) is preserved if present.
         rr[hasWeirdSource, packageFullName := {
-          vs <- if (!is.na(version) && nzchar(version)) paste0(" (", op, " ", version, ")") else ""
+          ## ifelse: there is a row for each such dependency
+          vs <- ifelse(!is.na(version) & nzchar(version), paste0(" (", op, " ", version, ")"), "")
           paste0(package, vs)
         }]
       }
@@ -912,108 +739,6 @@ packageFullNameFromPkgVers <- function(rr) {
 }
 
 
-DESCRIPTIONfileFromModule <- function(module, md, deps, hasNamespaceFile, NAMESPACEFile,
-                                      filePathImportSpadesCore = file.path(".", fileext = ".R"),
-                                      packageFolderName = module, verbose = getOption("Require.verbose")) {
-  d <- list()
-  # d$Package <- .moduleNameNoUnderscore(module)
-  d$Package <- module
-  d$Type <- "Package"
-
-  d$Title <- md$name
-  d$Description <- md$description
-  d$Version <- as.character(eval(md$version[[2]]))
-  d$Date <- Sys.Date()
-  d$Authors <- md$authors
-  d$Authors <- c(paste0("  ", format(d$Authors)[1]), format(d$Authors)[-1])
-
-
-  # hasSC <- grepl("SpaDES.core", deps)
-  # if (all(!hasSC))
-  #   deps <- c("SpaDES.core", deps)
-
-  d$Imports <- extractPkgName(deps)
-  versionNumb <- extractVersionNumber(deps)
-  needRemotes <- which(!is.na(extractPkgGitHub(deps)))
-  d$Remotes <- trimVersionNumber(deps[needRemotes])
-
-  hasVersionNumb <- !is.na(versionNumb)
-  inequality <- paste0("(", gsub("(.+)\\((.+)\\)", "\\2", deps[hasVersionNumb]), ")")
-  missingSpace <- !grepl("[[:space:]]", inequality)
-  if (any(missingSpace))
-    inequality[missingSpace] <- gsub("([=><]+)", "\\1 ", inequality[missingSpace])
-
-  namespaceImports <- d$Imports
-  # Create "import all" for each of the packages, unless it is already in an @importFrom
-  if (hasNamespaceFile) {
-    nsTxt <- readLines(NAMESPACEFile)
-    hasImportFrom <- grepl("importFrom", nsTxt)
-    if (any(hasImportFrom)) {
-      pkgsNotNeeded <- unique(gsub(".+\\((.+)\\,.+\\)", "\\1", nsTxt[hasImportFrom]))
-      namespaceImports <- grep(paste(pkgsNotNeeded, collapse = "|"),
-                               namespaceImports, invert = TRUE, value = TRUE)
-    }
-  }
-
-  # cat(paste0("#' @import ", namespaceImports, "\nNULL\n"), sep = "\n",
-  #     file = filePathImportSpadesCore, fill = TRUE)
-
-  d$Imports[hasVersionNumb] <- paste(d$Imports[hasVersionNumb], inequality)
-
-  dFile <- filenameFromFunction(packageFolderName, "DESCRIPTION", fileExt = "")
-  if (!dir.exists(packageFolderName))
-    dir.create(packageFolderName, recursive = TRUE, showWarnings = FALSE)
-  origDESCtxt <- if (file.exists(dFile)) read.dcf(dFile) else character()
-
-  cat(paste("Package:", d$Package), file = dFile, sep = "\n")
-  cat(paste("Type:", d$Type), file = dFile, sep = "\n", append = TRUE)
-  cat(paste("Title:", d$Title), file = dFile, sep = "\n", append = TRUE)
-  cat(paste("Version:", d$Version), file = dFile, sep = "\n", append = TRUE)
-  cat(paste("Description:", paste(d$Description, collapse = " ")), file = dFile, sep = "\n", append = TRUE)
-  cat(paste("Date:", d$Date), file = dFile, sep = "\n", append = TRUE)
-  cat(c("Authors@R:  ", format(d$Authors)), file = dFile, sep = "\n", append = TRUE)
-
-  if (length(d$Imports) || length(origDESCtxt))
-    mergeField(origDESCtxt = origDESCtxt, field = d$Imports, fieldName = "Imports", dFile)
-
-  # suggs <- c('knitr', 'rmarkdown', 'testthat', 'withr', 'roxygen2')
-  # if (length(suggs) || length(origDESCtxt))
-  #   mergeField(origDESCtxt = origDESCtxt, field = suggs, fieldName = "Suggests", dFile)
-
-  if (length(d$Remotes) || length(origDESCtxt))
-    mergeField(origDESCtxt = origDESCtxt, field = d$Remotes, fieldName = "Remotes", dFile)
-
-  cat("Encoding: UTF-8", sep = "\n", file = dFile, append = TRUE)
-  cat("License: GPL-3", sep = "\n", file = dFile, append = TRUE)
-  cat("VignetteBuilder: knitr, rmarkdown", sep = "\n", file = dFile, append = TRUE)
-  cat("ByteCompile: yes", sep = "\n", file = dFile, append = TRUE)
-  cat("Roxygen: list(markdown = TRUE)", sep = "\n", file = dFile, append = TRUE)
-  # cat(paste0("RoxygenNote: ", as.character(packageVersion("roxygen2"))), sep = "\n",
-  #     file = dFile, append = TRUE)
-
-
-  messageVerbose("New/updated DESCRIPTION file is: ", dFile, verbose = verbose)
-  return(dFile)
-}
-
-
-filenameFromFunction <- function(packageFolderName, fn = "", subFolder = "", fileExt = ".R") {
-  normPath(file.path(packageFolderName, subFolder, paste0(gsub("\\.", "", fn), fileExt)))
-}
-
-mergeField <- function(origDESCtxt, field, dFile, fieldName = "Imports") {
-  fieldVals <- character()
-  if (fieldName %in% colnames(origDESCtxt))
-    fieldVals <- strsplit(origDESCtxt[, fieldName], split = ",+\n")[[1]]
-  if (length(field)) {
-    field <- trimRedundancies(unique(c(field, fieldVals)))
-  }
-  cat(c(paste0(fieldName, ":"), paste("   ", sort(field$packageFullName), collapse = ",\n")),
-      sep = "\n", file = dFile, append = TRUE)
-}
-
-
-
 equalsToAt <- function(pkgs) {
   gsub(" {0,3}\\(== {0,4}(.+)\\)", "@\\1", pkgs)
 }
@@ -1032,6 +757,29 @@ isExplicitShaPin <- function(refs) {
     !grepl("\\([[:space:]]*[<>=]", refs)
 }
 
+# Named vector package -> version from pak's resolution. pak can return one
+# package twice (a Remotes `@branch` row and the user's pinned `@<sha>` row);
+# `pinRefs` (bare `owner/repo@<sha>` refs) put the rows for those pins first so
+# a lookup by package name finds the pinned commit's version, not the branch's.
+pakVersionMap <- function(pak_result, pinRefs = character()) {
+  isPin <- if (is.null(pak_result$ref)) rep(FALSE, NROW(pak_result)) else pak_result$ref %in% pinRefs
+  pak_result <- pak_result[order(!isPin), , drop = FALSE]
+  setNames(as.character(pak_result$version), pak_result$package)
+}
+
+# Which of two refs pak reports as conflicting to keep. A GitHub ref beats a
+# plain CRAN name or a `pkg@version` pin (no `owner/`, so not GitHub); between
+# two GitHub refs an explicit `@<sha>` pin (the user's request) beats a
+# `@branch` (usually a dependency's Remotes); otherwise `rhs`.
+pakConflictKeep <- function(lhs, rhs) {
+  lhsGH <- isGH(lhs)
+  rhsGH <- isGH(rhs)
+  if (!rhsGH) lhs
+  else if (!lhsGH) rhs
+  else if (isExplicitShaPin(lhs) && !isExplicitShaPin(rhs)) lhs
+  else rhs
+}
+
 # Reduce a vector of pak refs to the bare package names that line up with
 # rownames(installed.packages()). Three things to strip:
 #   * "any::"  prefix on plain CRAN refs   (any::cli           -> cli)
@@ -1044,11 +792,46 @@ isExplicitShaPin <- function(refs) {
 # survives as "pkg@X" and the install-summary / iter-loop / archive-fallback
 # checks all misclassify it as still-missing -- even right after a successful
 # install -- because installed.packages() returns "pkg".
+## A GitHub repository can be named differently from the package it holds:
+## RNCan/BioSimClient_R is package BioSIM. For such a ref the repo name is
+## wrong, so the name pak solved for the ref is used when this install's solve
+## recorded one (pakRefPkgMap, set in pakDepsToPkgDT). Otherwise the install
+## levels lost BioSIM's dependency on J4R (built in parallel: "dependency 'J4R'
+## is not available"), and an installed BioSIM was reported still-missing.
 pakRefToBareName <- function(refs) {
   isUrl <- startsWith(refs, "url::")
   if (any(isUrl))
     refs[isUrl] <- extractPkgName(filenames = basename(refs[isUrl]))
-  sub("@.*$", "", sub("^any::", "", sub("^[^/]+/", "", extractPkgName(refs))))
+  out <- sub("@.*$", "", sub("^any::", "", sub("^[^/]+/", "", extractPkgName(refs))))
+  refPkg <- get0("pakRefPkgMap", envir = pakEnv(), inherits = FALSE)
+  if (length(refPkg) && length(refs)) {
+    hit <- unname(refPkg[pakRefKey(refs)])
+    out[!is.na(hit)] <- hit[!is.na(hit)]
+  }
+  out
+}
+
+## Normalise a GitHub ref to the "owner/repo" key pakRefPkgMap uses: no "any::"
+## or "github::" prefix, no "@ref", no version spec, lower case. Refs without an
+## owner give NA, so CRAN refs never match.
+pakRefKey <- function(refs) {
+  key <- sub("^(any|github)::", "", trimws(refs))
+  key <- sub("[[:space:]]*\\(.*$", "", key)
+  key <- sub("@.*$", "", key)
+  key <- tolower(key)
+  key[!grepl("^[^/[:space:]]+/[^/[:space:]]+$", key)] <- NA_character_
+  key
+}
+
+## owner/repo key -> the package pak solved for that GitHub ref, only where the
+## two names differ (where they agree the repo name is already right).
+pakRefPkgMap <- function(pak_result) {
+  if (is.null(pak_result$ref) || is.null(pak_result$package)) return(character())
+  key <- pakRefKey(as.character(pak_result$ref))
+  pkg <- as.character(pak_result$package)
+  repo <- sub("^.*/", "", key)
+  keep <- !is.na(key) & !is.na(pkg) & repo != tolower(pkg) & !duplicated(key)
+  setNames(pkg[keep], key[keep])
 }
 
 # pkgdepends (0.9.x, pkgplan_i_lp_deduplicate) rules out an older source
@@ -1071,7 +854,7 @@ pakPinnedArchiveRefs <- function(refs, repos = getOption("repos"),
   ## Archive tarballs are source: take them from an official CRAN mirror, not
   ## from a PPM binary path -- pak refuses a source tarball served under
   ## `__linux__/<codename>` on some R versions (R 4.5.3 here, not 4.4 or 4.6).
-  isCRAN <- unlist(whIsOfficialCRANrepo(repos)) %in% TRUE
+  isCRAN <- lengths(whIsOfficialCRANrepo(repos)) > 0 # one element per repo: the mirrors it matches
   cranRepos <- unique(c(repos[isCRAN], srcPackageURLOnCRAN))
   av <- dlArchiveVersionsAvailable(unique(pkgs[old]), repos = cranRepos, verbose = verbose)
   for (i in which(old)) {
@@ -1082,44 +865,6 @@ pakPinnedArchiveRefs <- function(refs, repos = getOption("repos"),
       refs[i] <- paste0("url::", sub("/$", "", d$repo[hit]), "/src/contrib/Archive/", d$PackageUrl[hit])
   }
   refs
-}
-
-# Look up `pkg` (bare name) in pak's local download cache and return the path
-# to the most-recent matching tarball, or NA_character_ if not present.
-# Prefers a binary file matching the current platform when available, else the
-# newest source tarball.  Used by the offline-mode install path so that
-# `Install("fpCompare")` can succeed without any network access as long as
-# pak previously downloaded the package.
-## Returns TRUE iff every package flagged `needInstall == .txtInstall` in
-## `pkgDT` has a usable tarball in pak's download cache (per
-## `pakCachedTarball()`). Used as the gate for the "skip pak's online
-## resolver entirely" shortcut in `Require()`: when every package we'd
-## install is already cached, we route through `pakOfflineInstall()` even
-## in non-offline mode, avoiding pak's metadata refresh (which can stall
-## on TCP timeouts when network is down).
-allInPakCache <- function(pkgDT) {
-  if (!"needInstall" %in% names(pkgDT)) return(FALSE)
-  toInstall <- pkgDT[needInstall == .txtInstall]
-  if (!NROW(toInstall)) return(TRUE)
-  ## (HEAD) pins -- `account/repo@branch (HEAD)` -- always require the
-  ## network: HEAD means "current tip of the branch", which we can't
-  ## determine from a local cache. If any row is HEAD-pinned, refuse the
-  ## shortcut so pak can resolve the tip online.
-  toInstall <- checkHEAD(toInstall)
-  if (any(toInstall[[hasHEADtxt]] %in% TRUE)) return(FALSE)
-  hasVS <- "versionSpec" %in% names(toInstall)
-  hasIN <- "inequality"  %in% names(toInstall)
-  for (i in seq_len(NROW(toInstall))) {
-    pkg   <- toInstall$Package[i]
-    vSpec <- if (hasVS) toInstall$versionSpec[i] else NA_character_
-    ineq  <- if (hasIN) toInstall$inequality[i]  else NA_character_
-    # pakCachedTarball returns NULL if no cached row satisfies the
-    # version constraint (or if nothing is cached at all). Either way:
-    # we must go online to fetch a satisfying build.
-    if (is.null(pakCachedTarball(pkg, versionSpec = vSpec, inequality = ineq)))
-      return(FALSE)
-  }
-  TRUE
 }
 
 ## Returns `NULL` if no usable tarball is cached, or a list
@@ -1511,7 +1256,6 @@ pakOfflineInstall <- function(pkgDT, libPaths, verbose = getOption("Require.verb
                       error = function(e) NULL)
     for (pkg in triedPkgs) {
       wh <- which(pkgDT$Package == pkg)
-      if (!length(wh)) next
       if (!is.null(ipNow) && pkg %in% rownames(ipNow)) {
         set(pkgDT, wh, "installed",          TRUE)
         set(pkgDT, wh, "installedVersionOK", TRUE)
@@ -1561,25 +1305,22 @@ lessThanToAt <- function(pkgs, verbose = getOption("Require.verbose")) {
     #val <- character(length(pkgs))
     # if (any(trulyLT)) {
     pkgDT <- toPkgDTFull(pkgs[hasLT])#[whTrulyLT])
-    vers <- Map(pkg = pkgDT$packageFullName, function(pkg) {
+    vers <- Map(pkg = pkgDT$packageFullName, versionSpec = pkgDT$versionSpec,
+                inequality = pkgDT$inequality, function(pkg, versionSpec, inequality) {
 
       isGH <- isGH(pkg)
       if (any(isGH)) {
         isOK <- pakCheckGHversionOK(pkg, verbose = verbose)
         notOK <- isOK %in% FALSE
-        if (any(notOK)) {
-          pkg2 <- pkg[!notOK]
-          if (length(pkg2) == 0)
-            return(character())
-          pkg[!notOK] <- pkg2
-        }
+        if (any(notOK)) # `pkg` is one package
+          return(character())
       }
 
       # vers <- Map(pkg = pkgs[whTrulyLT], function(pkg) {
       pkgNoVersion <- trimVersionNumber(pkg)
       his <- pkgHistoryVersions(pkgNoVersion, verbose = verbose)
       if (is.null(his)) return(character())
-      whOK <- compareVersion2(his$Version, pkgDT$versionSpec, pkgDT$inequality)
+      whOK <- compareVersion2(his$Version, versionSpec, inequality)
       if (all(whOK %in% FALSE)) {
         warning(msgPleaseChangeRqdVersion(pkgNoVersion, ineq = ">=", newVersion = tail(his$Version, 1)))
       }
@@ -1744,8 +1485,6 @@ pakGetArchive <- function(pkg2, packages = pkg2, whRm = seq_along(packages),
   # }
   packages
 }
-
-.txtDummyPackage <- "dummy"
 
 pakCheckGHversionOK <- function(pkg, verbose = getOption("Require.verbose")) {
   pkgDT <- toPkgDTFull(pkg)
@@ -1933,53 +1672,6 @@ pakCacheDeleteTryAgain <- function(pkg2, packages, whRm) {
     assign("failedPkgs", nowFails, envir = pakEnv())
   }
   packages
-}
-
-# ---------------------------------------------------------------------------
-# pakWhoNeeds() -- diagnostic: given a pak_result (from pak::pkg_deps()), show
-# which packages list `pkg` as a direct dependency (of any type), and flag any
-# that list it under a "remotes"-style ref.
-#
-# Usage:
-#   # After any Require call with usePak = TRUE (uses in-memory cache):
-#   Require:::pakWhoNeeds("BH")
-#
-#   # Or supply pak_result directly:
-#   pak_result <- pak::pkg_deps(c("SpaDES.core", "data.table"), dependencies = NA)
-#   Require:::pakWhoNeeds("BH", pak_result)
-# ---------------------------------------------------------------------------
-pakWhoNeeds <- function(pkg, pak_result = NULL) {
-  if (is.null(pak_result)) {
-    # Try to pull the most-recently stored result from the in-memory cache.
-    envKeys <- ls(envir = pakEnv(), pattern = "^pakDeps_")
-    if (!length(envKeys)) {
-      message("No cached pak_result found. Run Require::Install(...) with ",
-              "options(Require.usePak = TRUE) first, or supply pak_result directly.")
-      return(invisible(NULL))
-    }
-    # Use the most recently assigned key (last element of ls() is arbitrary, but
-    # for a single active session there is usually only one).
-    pak_result <- get(envKeys[length(envKeys)], envir = pakEnv(), inherits = FALSE)
-  }
-  if (is.null(pak_result) || !NROW(pak_result)) {
-    message("pak_result is NULL or empty.")
-    return(invisible(NULL))
-  }
-  hits <- lapply(seq_len(NROW(pak_result)), function(i) {
-    dep_tbl <- tryCatch(as.data.table(pak_result$deps[[i]]), error = function(e) NULL)
-    if (is.null(dep_tbl) || !NROW(dep_tbl)) return(NULL)
-    matched <- dep_tbl[package == pkg]
-    if (!NROW(matched)) return(NULL)
-    cbind(data.table(parent = pak_result$package[i],
-                     parent_ref = pak_result$ref[i]),
-          matched[, .(dep_type = type, dep_ref = ref, op, version)])
-  })
-  hits <- rbindlist(Filter(Negate(is.null), hits), fill = TRUE, use.names = TRUE)
-  if (!NROW(hits)) {
-    message(pkg, " is not listed as a direct dependency of any package in pak_result.")
-    return(invisible(hits))
-  }
-  hits[]
 }
 
 # ---------------------------------------------------------------------------
@@ -2193,13 +1885,10 @@ pakDepsResolve <- function(pkgsForPak, wh, repos, verbose, purge, userPkgs = NUL
         # Extract the RHS (what it conflicts with), case-insensitive, strip trailing noise
         rhs <- trimws(sub("(?i).*conflicts with\\s*", "", cl, perl = TRUE))
         rhs <- trimws(sub(",.*$", "", rhs))              # strip ", to be installed" etc.
-        # Remove whichever is a plain CRAN ref (no @branch, no owner/);
-        # if both are GitHub, remove the one without a @branch spec
-        lhsGH <- isGH(lhs) || grepl("@", lhs)
-        rhsGH <- isGH(rhs) || grepl("@", rhs)
-        toRm  <- if (!rhsGH) rhs else if (!lhsGH) lhs else rhs
+        # Keep the winner of pakConflictKeep(); remove the other side.
+        keep  <- pakConflictKeep(lhs, rhs)
+        toRm  <- if (identical(keep, lhs)) rhs else lhs
         pkgNmToRm <- extractPkgName(toRm)
-        keep <- if (!rhsGH) lhs else rhs
         # Remove every pkgsForPak entry for this package name that is NOT the winner.
         # Only mark changed if something was actually removed -- otherwise the same
         # conflict will appear in the next attempt and we'll loop until attempt limit.
@@ -2485,6 +2174,24 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
 
   # pak uses logical: TRUE = include Suggests, NA = standard (Imports/Depends/LinkingTo)
   wh <- if (any(grepl("suggests", tolower(unlist(which))))) TRUE else NA
+  # A closed snapshot (see doPkgSnapshot) asks pak about the pinned refs only:
+  # dependencies = FALSE makes pak follow no `Remotes` and add no other ref;
+  # `which` empty keeps the deps tables from adding requests below.
+  if (isTRUE(get0("pakPinnedClosed", envir = pakEnv(), inherits = FALSE))) {
+    wh <- FALSE
+    which <- character()
+  }
+
+  # A package the user requested as a GitHub ref is installed from GitHub, even
+  # if the user (e.g. a module's reqdPkgs) ALSO listed it as plain CRAN. Move
+  # those plain refs' version specs onto the GitHub ref:
+  # "SpaDES.tools (>= 2.0.0)" -> "PredictiveEcology/SpaDES.tools@development (>= 2.0.0)".
+  # Otherwise trimRedundancies() below keeps the versioned CRAN ref and drops
+  # the unversioned GitHub one, and pak is later asked for a CRAN
+  # `SpaDES.tools@<GitHub dev version>` that does not exist.
+  ghRef <- userGitHubRefs(packages)
+  packages <- plainRefsToGitHub(packages, ghRef)
+  packages <- masterMainToExisting(packages, verbose = verbose)
 
   # Track which packages the user originally requested as plain CRAN refs (no GitHub, no url::).
   # Used in step 2b to normalize Remotes-based GitHub refs back to plain CRAN names so that
@@ -2493,10 +2200,8 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
 
   # Pre-resolve conflicts in the package list using Require's own deduplication logic
   # before handing anything to pak. This handles:
-  #   (a) Same package as both CRAN ref and GitHub ref -> trimRedundantVersionAndNoVersion
-  #       removes the no-version entry, keeping whichever has a version constraint.
-  #       If neither has a version spec, the GitHub ref (higher repoLocation priority)
-  #       is kept by the subsequent name-based dedup below.
+  #   (a) Same package as both CRAN ref and GitHub ref -> already rewritten to
+  #       the GitHub ref by plainRefsToGitHub() above.
   #   (b) Multiple GitHub branches for same package (e.g. @master vs @development) ->
   #       the branch with the highest version constraint wins.
   resolvedPkgs <- tryCatch(
@@ -2648,6 +2353,11 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
         all_reqs[package %in% cran_pkgs, ref := package]
       }
     }
+    # (3) Packages the user requested as a GitHub ref -> that ref, for the same
+    # reason as plainRefsToGitHub() above: a dependent's constraint written as
+    # a plain CRAN row (e.g. "SpaDES.tools (>= 2.1.1)") would displace it.
+    if (length(ghRef))
+      all_reqs[package %in% names(ghRef), ref := ghRef[package]]
   }
 
   # 3. Build packageFullName from pak's ref + op + version
@@ -2760,15 +2470,18 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # whenever any version is already installed -- even though the user asked for
   # that exact commit. Attach `(== <version pak resolved for that commit>)` so the
   # commit's version drives the decision: install when the installed version
-  # differs, treat an equal installed version as satisfied (a same-version,
-  # different-commit case is not distinguished -- dev versions bump per commit).
+  # differs. An equal installed version is satisfied unless the installed
+  # DESCRIPTION records another commit (whichToInstall compares the SHA).
+  # pak can return the package twice (a dependency's Remotes `@branch` row and
+  # this pin's row): the version comes from the row whose ref is the pin.
   # Only explicit commit SHAs qualify; branch refs (which track the branch via
   # HEAD), `(HEAD)`-flagged refs, and refs the user already version-constrained
   # are left untouched. Combined with the @sha + (== X) install-path fix, the
   # implicit `(== X)` resolves and installs cleanly (no malformed @sha@X ref).
+  isShaPinned <- isExplicitShaPin(user_pkgFN)
+  shaPinRefs <- trimVersionNumber(user_pkgFN[isShaPinned])
   if (NROW(pak_result) && !is.null(pak_result$version) && !is.null(pak_result$package)) {
-    verMapSha <- setNames(as.character(pak_result$version), pak_result$package)
-    isShaPinned <- isExplicitShaPin(user_pkgFN)
+    verMapSha <- pakVersionMap(pak_result, shaPinRefs)
     for (.j in which(isShaPinned)) {
       v <- verMapSha[extractPkgName(user_pkgFN[.j])]
       if (!is.na(v) && nzchar(v))
@@ -2820,14 +2533,60 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # and trimRedundancies on the returned pkgDT, which drops any extra columns.
   if (!is.null(pak_result) && !is.null(pak_result$version) && !is.null(pak_result$package)) {
     assign("pakResolvedVersionMap",
-           setNames(as.character(pak_result$version), pak_result$package),
+           pakVersionMap(pak_result, shaPinRefs),
            envir = pakEnv())
     assign("pakDepGraph", pakHardDepGraph(pak_result), envir = pakEnv())
+    if (!is.null(getOption("Require.cloneFrom")) && !isFALSE(getOption("Require.cloneFrom"))) {
+      assign("pakResolvedShaMap", pakResolvedShaMap(pak_result), envir = pakEnv())
+    }
+    assign("pakRefPkgMap", pakRefPkgMap(pak_result), envir = pakEnv())
     if (isTRUE(get0("pakPinnedInstall", envir = pakEnv(), inherits = FALSE)))
       pkgDT <- pakPinnedResolve(pkgDT, pak_result, extractPkgName(packages), verbose)
   }
 
   pkgDT
+}
+
+# Named vector: package name -> the user's GitHub ref for it, version spec and
+# (HEAD) stripped. The first GitHub ref per package wins.
+userGitHubRefs <- function(pkgs) {
+  gh <- pkgs[isGH(pkgs)]
+  gh <- gh[!duplicated(extractPkgName(gh))]
+  setNames(trimVersionNumber(HEADtoNone(gh)), extractPkgName(gh))
+}
+
+# Rewrite plain (CRAN-style) refs of packages in `ghRef` to that GitHub ref,
+# keeping their version spec: "pkg (>= 1.0)" -> "owner/pkg@branch (>= 1.0)".
+plainRefsToGitHub <- function(pkgs, ghRef) {
+  if (!length(ghRef)) return(pkgs)
+  nms <- extractPkgName(pkgs)
+  wh <- which(!isGH(pkgs) & !grepl("::", pkgs) & nms %in% names(ghRef))
+  pkgs[wh] <- paste0(ghRef[nms[wh]], substring(pkgs[wh], nchar(nms[wh]) + 1L))
+  pkgs
+}
+
+# pak takes a GitHub branch name literally, so `acct/repo@master` fails once the
+# repository has renamed master to main (and the reverse). Require's own lookups
+# treat the two names as one (getSHAfromGitHub()), asked-for name first: give
+# pak the branch those lookups found. A ref is left as it is when the branch
+# exists, and when GitHub cannot be asked (offline, private, rate limit), so pak
+# reports the problem as before.
+masterMainToExisting <- function(pkgs, verbose = getOption("Require.verbose")) {
+  mm <- which(isGH(pkgs) & grepl("@(master|main)( |\\(|$)", pkgs))
+  for (i in mm) {
+    gr <- splitGitRepo(trimVersionNumber(pkgs[i]))
+    asked <- gr$br[[1]]
+    br <- tryCatch(suppressMessages(suppressWarnings(
+      getSHAfromGitHubMemoise(acct = gr$acct[[1]], repo = gr$repo[[1]], br = asked,
+                              verbose = verbose, returnBranch = TRUE))),
+      error = function(e) NULL)
+    if (is.character(br) && length(br) == 1 && br %in% c("master", "main") && br != asked) {
+      messageVerbose(trimVersionNumber(pkgs[i]), ": no branch '", asked, "'; using '", br, "'",
+                     verbose = verbose)
+      pkgs[i] <- sub(paste0("@", asked), paste0("@", br), pkgs[i], fixed = TRUE)
+    }
+  }
+  pkgs
 }
 
 # The hard-dep graph (Depends/Imports/LinkingTo) among the packages the global
@@ -2845,6 +2604,119 @@ pakHardDepGraph <- function(pak_result) {
   })
   names(graph) <- all
   graph
+}
+
+# The commit pak resolved for each GitHub package: package -> RemoteSha. A
+# package resolved to more than one commit (per-package fallback) is left out.
+pakResolvedShaMap <- function(pak_result) {
+  sha <- vapply(pak_result[["metadata"]], function(m)
+    if ("RemoteSha" %in% names(m)) unname(m[["RemoteSha"]]) else NA_character_,
+    character(1))
+  keep <- pak_result[["type"]] %in% "github" & !is.na(sha)
+  sha <- unique(data.table(package = pak_result[["package"]][keep], sha = sha[keep]))
+  sha <- sha[!package %in% package[duplicated(package)]]
+  setNames(sha[["sha"]], sha[["package"]])
+}
+
+# Require.cloneFrom under pak: copy packages that are to be
+# installed from a cloneFrom library (see cloneSources()) into libPaths[1]
+# instead. A GitHub package is cloned only from a copy of the commit pak
+# resolved; a CRAN-style one only from a copy that is not a development
+# build. The copy must meet every version requirement in pkgDT (the user's
+# and, from pak's solve, those of the packages that depend on it); and the
+# plan must meet the copy's own.
+# Of several copies, pak's resolved version wins, else the highest. A package
+# already in libPaths[1] is never overwritten. Cloned rows leave the install
+# plan; pak then installs the rest and, with upgrade = FALSE, keeps the clones.
+pakClonePackages <- function(pkgDT, libPaths, verbose = getOption("Require.verbose")) {
+  env <- pakEnv()
+  shas <- get0("pakResolvedShaMap", envir = env, inherits = FALSE)
+  resolved <- get0("pakResolvedVersionMap", envir = env, inherits = FALSE)
+  # Consume the SHA map: it marks a fresh solve; without one there is nothing
+  # to check a clone against.
+  suppressWarnings(rm("pakResolvedShaMap", envir = env))
+  libs <- cloneSources(toLib = libPaths[1])
+  if (!length(libs) || is.null(shas) || is.null(resolved)) return(pkgDT)
+
+  inst <- pkgDT[needInstall %in% .txtInstall]
+  refs <- inst[["packageFullName"]]
+  gh <- isGH(refs)
+  ghPkgs <- unique(inst[["Package"]][gh])
+  # url:: archives and pkg@version pins are left to pak, as is a package asked
+  # for both from GitHub and CRAN (dedupInstallRefs() picks the ref later).
+  skip <- c(inst[["Package"]][!gh & grepl("::|@", refs)],
+            intersect(ghPkgs, inst[["Package"]][!gh]), dir(libPaths[1]))
+  cands <- setdiff(unique(inst[["Package"]]), skip)
+  if (!length(cands)) return(pkgDT)
+  cp <- clonablePackages(libs, cands, toLib = libPaths[1])
+  if (!NROW(cp)) return(pkgDT)
+
+  sha <- ifelse(is.na(cp[["RemoteSha"]]), cp[["GithubSHA1"]], cp[["RemoteSha"]])
+  wantSha <- unname(shas[cp[["Package"]]])
+  cp <- cp[ifelse(cp[["Package"]] %in% ghPkgs, (sha == wantSha) %in% TRUE, !cloneIsDevBuild(cp))]
+
+  # The user's own requirements, per copy
+  req <- pkgDT[Package %in% cp[["Package"]] & !is.na(versionSpec) & nzchar(versionSpec)]
+  for (i in seq_len(NROW(req))) {
+    wh <- which(cp[["Package"]] == req[["Package"]][i])
+    bad <- wh[!compareVersion2(cp[["Version"]][wh], req[["versionSpec"]][i], req[["inequality"]][i]) %in% TRUE]
+    if (length(bad)) cp <- cp[-bad]
+  }
+  if (!NROW(cp)) return(pkgDT)
+  # One copy per package: pak's version, else the highest; ties by library order.
+  exact <- (cp[["Version"]] == resolved[cp[["Package"]]]) %in% TRUE
+  cp <- cp[order(cp[["Package"]], !exact, -xtfrm(package_version(cp[["Version"]])))]
+  cp <- cp[!duplicated(Package)]
+  vers <- setNames(cp[["Version"]], cp[["Package"]])
+
+  cloneEdges <- rbindlist(lapply(seq_len(NROW(cp)), function(i) {
+    d <- DESCRIPTIONFileDeps(file.path(cp[["LibPath"]][i], cp[["Package"]][i], "DESCRIPTION"))
+    d <- d[!extractPkgName(d) %in% "R"]
+    data.table(from = rep(cp[["Package"]][i], length(d)), package = extractPkgName(d),
+               op = extractInequality(d), version = extractVersionNumber(d))
+  }))
+  # Drop clones until the plan meets every clone's own requirements. A failing
+  # requirement on another clone drops that clone (it then gets pak's
+  # version); any other failing requirement drops the clone that has it.
+  # Base and recommended packages are not in pak's plan: use R's own copies.
+  basePkgs <- intersect(unique(cloneEdges[["package"]]), .basePkgs)
+  baseVers <- vapply(basePkgs, function(p)
+    tryCatch(as.character(packageVersion(p, lib.loc = .Library)), error = function(e) NA_character_),
+    character(1))
+  repeat {
+    final <- c(resolved, baseVers[!names(baseVers) %in% names(resolved)])
+    final[names(vers)] <- vers
+    e <- cloneEdges[cloneEdges[["from"]] %in% names(vers)]
+    v <- unname(final[e[["package"]]])
+    hasReq <- !is.na(e[["version"]]) & nzchar(e[["version"]])
+    ok <- !is.na(v)
+    ok[hasReq] <- ok[hasReq] &
+      compareVersion2(v[hasReq], e[["version"]][hasReq], e[["op"]][hasReq]) %in% TRUE
+    bad <- e[!ok]
+    if (!NROW(bad)) break
+    drop <- unique(ifelse(bad[["package"]] %in% names(vers), bad[["package"]], bad[["from"]]))
+    vers <- vers[!names(vers) %in% drop]
+    if (!length(vers)) return(pkgDT)
+  }
+  cp <- cp[Package %in% names(vers)]
+
+  messageVerbose(green(paste0WithLineFeed(paste0(
+    "  -- Cloning (", NROW(cp), " of ", length(unique(inst[["Package"]])),
+    ") from ", paste(unique(cp[["LibPath"]]), collapse = comma), " instead of installing: ",
+    paste(cp[["Package"]], collapse = comma)))), verbose = verbose)
+  cloneCopies(cp, toLib = libPaths[1])
+
+  for (p in cp[["Package"]]) {
+    if (!file.exists(file.path(libPaths[1], p, "DESCRIPTION"))) next
+    wh <- which(pkgDT[["Package"]] == p)
+    set(pkgDT, wh, "needInstall",        .txtDontInstall)
+    set(pkgDT, wh, "installed",          TRUE)
+    set(pkgDT, wh, "installedVersionOK", TRUE)
+    set(pkgDT, wh, "Version",            unname(vers[p]))
+    set(pkgDT, wh, "LibPath",            libPaths[1])
+    set(pkgDT, wh, "installResult",      "OK")
+  }
+  pkgDT
 }
 
 # Install levels: refs whose hard deps (within the set) are all in earlier
@@ -2866,7 +2738,12 @@ pakInstallLevels <- function(pkgs, pkgNames) {
 # whatever version CRAN has today, so a non-closed snapshot fails loudly on the
 # packages that need the missing pin instead of quietly drifting.
 pakPinnedResolve <- function(pkgDT, pak_result, pinned, verbose) {
-  extra <- setdiff(pak_result$package, c(pinned, .basePkgs))
+  # In a closed solve pak_result holds only the pinned refs, so a missing pin
+  # shows as a hard dependency of one of them, not as an added row.
+  hard <- c("depends", "imports", "linkingto")
+  hardDeps <- unlist(lapply(pak_result$deps, function(d)
+    if (NROW(d)) d$package[tolower(d$type) %in% hard]))
+  extra <- setdiff(c(pak_result$package, hardDeps), c(pinned, .basePkgs, "R"))
   if (length(extra)) {
     warning("pinned install: ", length(extra), " package(s) are needed but not pinned ",
             "in the snapshot, so they will not be installed: ",
@@ -3197,7 +3074,7 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 
 # ---------------------------------------------------------------------------
 # Packages that must NEVER be installed by file-level copy/symlink across
-# libs (i.e. excluded from clonePackages / linkOrCopyPackageFiles).
+# libs (i.e. never cloned: clonablePackages() drops them).
 #
 # pak ships native binaries + an embedded library of helper packages
 # (callr, processx, cli, ...) with platform-specific executables that do
@@ -3252,6 +3129,9 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 # keep the first one (user-input order; the @specific form is typically
 # listed before the @HEAD/bare form). If no GitHub ref exists for a
 # duplicate, keep the first occurrence.
+# Copies of the kept ref that add a version spec are kept too, so
+# trimRedundancies() can apply the strictest spec; so is any other GitHub ref
+# with a version spec (another branch), so trimRedundancies() can choose it.
 #
 # Why this exists: trimRedundancies()'s logic for collapsing duplicate
 # package rows relies on `versionSpec` (e.g. `(>= 1.0)`) being set on at
@@ -3275,8 +3155,18 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
   for (pn in dupNms) {
     idx <- which(pkgNms == pn)
     ghIdx <- idx[isGH(refs[idx])]
-    if (length(ghIdx) > 0) toRemove <- c(toRemove, setdiff(idx, ghIdx[1L]))
-    else                    toRemove <- c(toRemove, idx[-1L])
+    keep <- if (length(ghIdx) > 0) ghIdx[1L] else idx[1L]
+    ## A copy of the kept ref that adds a version spec is the same ref, not
+    ## another form of the package: keep it, and trimRedundancies() keeps the
+    ## strictest spec. Dropping it lost a module's "acct/LandR@dev (>= X)"
+    ## behind an unversioned "acct/LandR@dev", so LandR below X was never upgraded.
+    hasSpec <- grepl("\\([[:space:]]*[<>=]", refs[idx])
+    sameRef <- trimVersionNumber(refs[idx]) == trimVersionNumber(refs[keep])
+    ## Likewise a GitHub ref on another branch with a version spec: keeping only
+    ## the first lost a module's "acct/mpbutils@development (>= X)" behind
+    ## another module's "acct/mpbutils (>= Y)", so mpbutils below X was never
+    ## upgraded. trimRedundancies() picks between branches by version.
+    toRemove <- c(toRemove, setdiff(idx, c(keep, idx[hasSpec & (sameRef | isGH(refs[idx]))])))
   }
   if (length(toRemove)) refs[-toRemove] else refs
 }
@@ -3314,10 +3204,10 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 # install.packages() (NOT pak::pak -- chicken-and-egg if pak is broken).
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# .pakLinkSource: a real, complete pak installation to symlink from, or NULL.
+# .pakLinkSource: a real, complete pak installation to copy from, or NULL.
 #
-# Resolves symlinks, so linking never chains through another project lib's
-# link and cannot end up pointing at a directory that has since been removed.
+# Resolves symlinks, so the copy is of the real folder, not of another project
+# lib's link to it.
 # ---------------------------------------------------------------------------
 .pakLinkSource <- function() {
   ## lib.loc = NULL deliberately, and FIRST: with NULL, find.package() consults
@@ -3347,7 +3237,6 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 
 ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
                                   verbose = getOption("Require.verbose")) {
-  if (!isTRUE(getOption("Require.usePak", TRUE))) return(invisible(TRUE))
   if (missing(projLib) || !length(projLib) || !nzchar(projLib[1]))
     return(invisible(FALSE))
 
@@ -3397,7 +3286,7 @@ ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
     }
   }
 
-  ## Symlink rather than download+install where the platform allows it.
+  ## Copy rather than download+install where the platform allows it.
   ##
   ## pak has to end up in projLib -- that is what re-binds pak's namespace to a
   ## live directory each time a caller moves to a new project library, and it is
@@ -3405,22 +3294,20 @@ ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
   ## it does not have to be a fresh 12 MB install: measured at ~5.6s a time, and
   ## the test suite does it once per project lib.
   ##
-  ## A symlink is not the file-by-file copy .pakNoCopyPkgs() forbids. That
-  ## exclusion exists because pak's embedded callr/processx helper executables
-  ## do not survive being copied on Windows; a symlink leaves every one of those
-  ## files at its original path. Windows is excluded anyway, since symlinks
-  ## there need privileges R cannot assume.
+  ## A copy, never a symlink or hard link: a write into projLib/pak (a reinstall)
+  ## would otherwise go through to the library pak was taken from. This is the
+  ## whole-folder copy .pakNoCopyPkgs() forbids on Windows, where pak's embedded
+  ## callr/processx helper executables do not survive a copy; Windows installs
+  ## pak fresh, below.
   linked <- FALSE
   if (!isWindows()) {
     src <- .pakLinkSource()
     projLibNorm <- tryCatch(normalizePath(projLib, mustWork = FALSE),
                             error = function(e) projLib)
     if (!is.null(src) && !identical(dirname(src), projLibNorm)) {
-      dest <- file.path(projLib, "pak")
-      unlink(dest, recursive = TRUE, force = TRUE)
-      linked <- isTRUE(tryCatch(file.symlink(src, dest), error = function(e) FALSE))
+      linked <- all(unlist(copyPackageFilesInner("pak", dirname(src), projLib, method = "copy")))
       if (linked)
-        messageVerbose("  Linked pak from ", src, " (no reinstall needed)",
+        messageVerbose("  Copied pak from ", src, " (no reinstall needed)",
                        verbose = verbose, verboseLevel = 1)
     }
   }
@@ -3617,8 +3504,6 @@ pakSerialInstall <- function(pkgs, lib, repos, verbose, cranDeps = NA) {
       ## indicates a wedged r_session that didn't even start the install.
       if (verbose >= 3) {
         rawErr <- as.character(err)
-        if (length(pkgMsgs)) rawErr <- paste(c(rawErr, "--- pkgMsgs ---", pkgMsgs),
-                                             collapse = "\n")
         if (nchar(rawErr) > 4000L) rawErr <- paste0(substr(rawErr, 1L, 4000L), "\n...[truncated]")
         messageVerbose("pakSerialInstall raw error for ", pkg, ":\n", rawErr,
                        verbose = verbose, verboseLevel = 3)
@@ -3633,6 +3518,35 @@ pakSerialInstall <- function(pkgs, lib, repos, verbose, cranDeps = NA) {
     }
   }
   invisible(failed)
+}
+
+# TRUE when the DESCRIPTION at `descPath` belongs to a build that this install
+# replaces: pak resolved `pkg` to a version other than the installed one. The
+# dependencies on disk are then those of the old build -- often one in another
+# library on the path -- and say nothing about the plan, which pak resolved for
+# the new build. Unknown resolved version -> FALSE (the check proceeds).
+pakInstalledIsReplaced <- function(pkg, descPath) {
+  resolvedMap <- get0("pakResolvedVersionMap", envir = pakEnv(), inherits = FALSE)
+  resolved <- unname(resolvedMap[pkg])
+  if (!length(resolved) || is.na(resolved) || !nzchar(resolved)) return(FALSE)
+  installed <- tryCatch(read.dcf(descPath, fields = "Version")[1L, 1L],
+                        error = function(e) NA_character_)
+  !is.na(installed) && !identical(as.character(installed), resolved)
+}
+
+# A fingerprint of each package's DESCRIPTION in `lib` (NA if absent): mtime, size
+# and Built. pak writes a new DESCRIPTION on every install, even of the same
+# version and commit, and leaves it alone when it keeps a package, so a change
+# means "installed". Not ctime: chmod and hard links (Require.cloneFrom's
+# hardlinkReadOnly) change that without installing anything. (pak's own result,
+# lib_status, says "current" for a kept package but does not reach here:
+# pakInstallFiltered makes many pak calls across retry/serial paths.)
+installedStamps <- function(lib, pkgs) {
+  f <- file.path(lib, pkgs, "DESCRIPTION")
+  fi <- file.info(f, extra_cols = FALSE)
+  built <- vapply(f, function(x) if (file.exists(x)) as.character(DESCRIPTIONFileOtherV(x, other = "Built")) else NA_character_,
+                  character(1), USE.NAMES = FALSE)
+  setNames(ifelse(is.na(fi$mtime), NA_character_, paste(format(fi$mtime, "%Y%m%d%H%M%OS6"), fi$size, built)), pkgs)
 }
 
 # Install only the packages Require has determined need installing (needInstall == .txtInstall).
@@ -3697,6 +3611,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         system.file("DESCRIPTION", package = pkg, lib.loc = origPaths),
         error = function(e) "")
       if (!nzchar(descPath)) next  # not installed locally; can't pre-check
+      if (pakInstalledIsReplaced(pkg, descPath)) next  # its deps are not the plan's
       hardDeps <- tryCatch(
         unique(extractPkgName(DESCRIPTIONFileDeps(
           descPath, which = c("Depends", "Imports", "LinkingTo")))),
@@ -3734,7 +3649,10 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # Convert Require's package specs to pak format
   pkgs <- toInstall$packageFullName
 
-  # Strip HEAD flags (Require already decided to install HEAD packages)
+  # Strip HEAD flags (Require already decided to install HEAD packages). Keep
+  # which rows were CRAN `pkg (HEAD)`: they mean "the newest release", pinned
+  # below like a `>=` row, as bare `pkg` with upgrade = FALSE keeps the installed copy.
+  isHEADcran <- (toInstall[[hasHEADtxt]] %in% TRUE | grepl(HEADgrepWithParentheses, pkgs)) & !isGH(pkgs)
   pkgs <- HEADtoNone(pkgs)
 
   # Translate == / <= constraints to pak's @version exact-pin form -- but skip
@@ -3767,7 +3685,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # plain strip when no resolved version is known (e.g. per-package fallback).
   pakResolvedVerMap <- get0("pakResolvedVersionMap", envir = pakEnv(), inherits = FALSE)
   if (!is.null(pakResolvedVerMap)) {
-    whGE <- grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) &
+    whGE <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
             !grepl("@", pkgs) & !isGH(pkgs)
     for (.k in which(whGE)) {
       .nm <- extractPkgName(pkgs[.k])
@@ -3796,16 +3714,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   whGH <- isGH(pkgs)
   if (any(whGH))
     pkgs[whGH] <- trimVersionNumber(pkgs[whGH])
-
-  # Remove empty strings (e.g., if lessThanToAt() removed a package with no valid version)
-  hasRemoved <- !nzchar(pkgs)
-  if (any(hasRemoved)) {
-    toInstall <- toInstall[!hasRemoved]
-    pkgs <- pkgs[!hasRemoved]
-    pkgDT[toInstall$Package, needInstall := .txtDontInstall, on = "Package"]
-  }
-
-  if (!length(pkgs)) return(pkgDT)
 
   # Install all packages in one call.
   #
@@ -4004,24 +3912,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
           packages <- character(0)
         }
       }
-      if (!length(packages)) {
-        if (!alreadyWarned) {
-          # Include the actual build/install failure reason for diagnostics.
-          # Same rationale as the per-iter messageVerbose calls above:
-          # pakRetryLoop is mid-pipeline, so a failure here may still be
-          # repaired by serial / archive fallbacks. The post-install
-          # `silentlyFailed` warning is the authoritative end-state report.
-          reason <- pakBuildFailReason(as.character(err), attemptMsgs)
-          if (nzchar(reason)) {
-            messageVerbose("pakRetryLoop: ", .txtCouldNotBeInstalled, ": ", reason,
-                           verbose = verbose, verboseLevel = 2)
-          } else {
-            messageVerbose("pakRetryLoop: ", .txtCouldNotBeInstalled,
-                           verbose = verbose, verboseLevel = 2)
-          }
-        }
-        break
-      }
+      if (!length(packages)) break
     }
     invisible(NULL)
   }
@@ -4046,6 +3937,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
     }
     pv
   }
+  preInstallStamps <- installedStamps(libPaths[1L], toInstall$Package)
 
   # ---------------------------------------------------------------------------
   # Install: iterative identify-and-defer
@@ -4116,8 +4008,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # pak call costs a few seconds of subprocess and metadata work, so levelling
   # an ordinary CRAN batch was pure overhead. The graph is this install's: do
   # not let it leak into a later one that resolved differently, or not at all.
-  on.exit(if (exists("pakDepGraph", envir = pakEnv(), inherits = FALSE))
-            rm("pakDepGraph", envir = pakEnv()), add = TRUE)
+  on.exit(for (nm in c("pakDepGraph", "pakRefPkgMap"))
+            if (exists(nm, envir = pakEnv(), inherits = FALSE)) rm(list = nm, envir = pakEnv()),
+          add = TRUE)
   levels <- if (pinned) pakInstallLevels(pkgs, pkgNamesAll) else list(pkgs)
   installLevel <- function(pkgs) {
     if (identical(strategy, "original")) {
@@ -4176,8 +4069,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         # Without this, even successfully-installed packages look "still missing"
         # and the loop falls into the no-parseable-culprits serial fallback for
         # no reason, doubling install time.
-        instNow <- tryCatch(rownames(installed.packages(lib.loc = libPaths[1], noCache = TRUE)),
-                            error = function(e) character(0))
+        ## installed AND meeting its requirement: a package present at a version below its floor
+        ## (e.g. a CRAN binary where the floor needs the GitHub build) is still missing
+        instNow <- .pakSatisfiedInstalled(libPaths[1], pkgDT)
         # Same bare-name reduction as pkgNamesAll above. Without stripping
         # "any::" / "owner/" / "@version", instNow's bare names ("cli", "qs")
         # never match passNames' decorated form ("any::cli", "qs@0.27.3") and
@@ -4207,18 +4101,18 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
           # "Error : ! error in pak subprocess"). Fall back to serial install:
           # each pak::pak(single_ref) call has a tiny dep graph that resolves
           # fine, and a failure on one ref no longer abort the rest.
+          # They join the deferred culprits, for the final phase's dependency
+          # ordering and retry passes: installed once each in the order given,
+          # a dependent tried before its dependency failed for good (BioSIM
+          # before J4R, LandR before pemisc).
           pkgsMissingFallback <- passList[match(missingNamesIter, passNames)]
           pkgsMissingFallback <- pkgsMissingFallback[!is.na(pkgsMissingFallback)]
-          pkgsMissingFallback <- .pakDropUnchangedFailures(
-            failMemo, pkgsMissingFallback, instNow, verbose)
-          .pakRecordFailures(failMemo, pkgsMissingFallback, instNow)
           messageVerbose(
             "identify-and-defer: ", length(missingNamesIter),
             " ref(s) still missing after iter ", iter,
             ", no parseable culprits; falling back to serial install",
             verbose = verbose, verboseLevel = 1)
-          pakResetSubprocess()
-          capturePak(pakSerialInstall(pkgsMissingFallback, libPaths[1], repos, verbose, cranDeps = cranDeps))
+          deferred <- c(deferred, pkgsMissingFallback)
           break
         }
 
@@ -4258,9 +4152,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         # dependent before its dependency and hit a spurious
         # "dependency 'X' is not available for package 'Y'" build-error.
         deferred <- orderRefsByMissingDepEdges(deferred, allCapturedMsgs)
-        instBeforeDeferred <- tryCatch(
-          rownames(installed.packages(lib.loc = libPaths[1], noCache = TRUE)),
-          error = function(e) character(0))
+        instBeforeDeferred <- .pakSatisfiedInstalled(libPaths[1], pkgDT)
         deferred <- .pakDropUnchangedFailures(failMemo, deferred,
                                               instBeforeDeferred, verbose)
       }
@@ -4285,9 +4177,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         # same pass). Re-attempt the ones still missing while progress is being
         # made -- each newly-installed dependency can unblock another dependent.
         for (retry in seq_len(3L)) {
-          instNow <- tryCatch(
-            rownames(installed.packages(lib.loc = libPaths[1], noCache = TRUE)),
-            error = function(e) character(0))
+          instNow <- .pakSatisfiedInstalled(libPaths[1], pkgDT)
           stillMissing <- deferred[!pakRefToBareName(deferred) %in% instNow]
           stillMissing <- .pakDropUnchangedFailures(failMemo, stillMissing,
                                                     instNow, verbose)
@@ -4300,9 +4190,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
             verbose = verbose, verboseLevel = 1)
           pakResetSubprocess()
           capturePak(pakSerialInstall(stillMissing, libPaths[1], repos, verbose, cranDeps = cranDeps))
-          instAfter <- tryCatch(
-            rownames(installed.packages(lib.loc = libPaths[1], noCache = TRUE)),
-            error = function(e) character(0))
+          instAfter <- .pakSatisfiedInstalled(libPaths[1], pkgDT)
           # No progress this pass (none of the still-missing got installed) -> stop.
           if (sum(!pakRefToBareName(stillMissing) %in% instAfter) >= length(stillMissing))
             break
@@ -4402,7 +4290,6 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
       archiveRefs <- character(0)
       for (pkg in archiveCandidates) {
         origRef <- verRefMap[[pkg]]
-        if (is.null(origRef) || !nzchar(origRef)) origRef <- pkg
         ref <- tryCatch(pakGetArchive(origRef, packages = origRef, whRm = 1L),
                         error = function(e) character(0),
                         warning = function(w) character(0))
@@ -4487,22 +4374,21 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # for set() calls so that any duplicate Package rows are all updated consistently.
   nowInstalled    <- as.data.table(as.data.frame(installed.packages(lib.loc = libPaths[1], noCache = TRUE),
                                                stringsAsFactors = FALSE))
-  # If installed.packages() returned an empty matrix without the expected
-  # columns (can happen when libPaths[1] doesn't exist yet or the install
-  # attempt failed before writing anything), the data.table[i, j] expressions
-  # below would error with "object 'Package' not found", masking the actual
-  # build failure.  Coerce to a known-empty schema so the loop falls through
-  # cleanly and the upstream pak error remains the visible cause.
-  if (!"Package" %in% names(nowInstalled)) {
-    nowInstalled <- data.table(Package = character(0), Version = character(0),
-                               LibPath = character(0))
-  }
   nowInstalledAll <- NULL  # computed lazily in the else-branch below
+  nowInstalledStamps <- installedStamps(libPaths[1L], toInstall$Package)
+  ## The name the package installs under, which for a GitHub repo named
+  ## differently from its package (RNCan/BioSimClient_R -> BioSIM) is not `Package`.
+  instNames <- toInstall$Package
+  refPkg <- get0("pakRefPkgMap", envir = pakEnv(), inherits = FALSE)
+  if (length(refPkg) && !is.null(toInstall$packageFullName)) {
+    hit <- unname(refPkg[pakRefKey(as.character(toInstall$packageFullName))])
+    instNames[!is.na(hit)] <- hit[!is.na(hit)]
+  }
 
   for (pkg in toInstall$Package) {
     wh <- which(pkgDT$Package == pkg)
-    if (!length(wh)) next
-    nowRow <- nowInstalled[Package == pkg]
+    inst <- instNames[match(pkg, toInstall$Package)]
+    nowRow <- nowInstalled[Package == inst]
     if (NROW(nowRow)) {
       installedVer <- nowRow$Version[1]
       # Check if installed version actually satisfies the original requirement.
@@ -4521,7 +4407,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         if (!isTRUE(satisfies)) {
           pakVerMap <- get0("pakResolvedVersionMap", envir = pakEnv(), inherits = FALSE)
           if (!is.null(pakVerMap)) {
-            cand <- pakVerMap[pkg]
+            cand <- pakVerMap[inst]
             if (!is.na(cand) && nzchar(cand)) pakRes <- unname(cand)
           }
           satisfies <- pakConstraintSatisfied(installedVer, vSpec, ineq, pakRes)
@@ -4554,8 +4440,15 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
                     " is available as a binary on this platform -- ",
                     "install from source or wait for the binary to be built.",
                     call. = FALSE)
-          } else if (versionChanged || firstTimeInsufficient || pakChoseInstalled)
-            warning(msgPleaseChangeRqdVersion(pkg, ineq = ">=", newVersion = installedVer), call. = FALSE)
+          } else if (versionChanged || firstTimeInsufficient || pakChoseInstalled) {
+            ## A GitHub ref gets the branch-aware spelling: for those, the usual
+            ## cause is that the ref points at a branch that never carried the
+            ## requested version, not that the requested version is unavailable.
+            warning(msgUnsatisfiedVersion(pkgDT[["packageFullName"]][wh[1L]], pkg,
+                                          ineq = ineq, versionSpec = vSpec,
+                                          newVersion = installedVer),
+                    call. = FALSE)
+          }
           # Always add to warnedDropped: either we already warned above (versionChanged),
           # or pak ran and chose not to update this package, meaning Require's over-strict
           # transitive constraint is the discrepancy -- not a real install failure.
@@ -4571,7 +4464,10 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
       set(pkgDT, wh, "installedVersionOK", TRUE)
       set(pkgDT, wh, "Version",           installedVer)
       set(pkgDT, wh, "LibPath",           nowRow$LibPath[1])
-      set(pkgDT, wh, "installResult",     "OK")
+      ## pak "keeps" a package that already satisfies the request: its DESCRIPTION
+      ## is unchanged, so nothing was installed (see installedStamps).
+      kept <- !is.na(preInstallStamps[pkg]) && identical(preInstallStamps[pkg], nowInstalledStamps[pkg])
+      set(pkgDT, wh, "installResult",     if (kept) .txtOKKept else "OK")
     } else {
       # Package not in libPaths[1] -- may already be installed (and satisfying)
       # in another lib path (pak skips packages that are already up-to-date).
@@ -4581,18 +4477,12 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
         # rather than updating the local `nowInstalledAll` declared above --
         # leaving the local NULL and producing "object 'Package' not found"
         # when the next line indexes it.
-        nowInstalledAll <- as.data.table(as.data.frame(installed.packages(lib.loc = .libPaths(), noCache = TRUE),
+        ## checkLibs, not .libPaths(): under standAlone, .libPaths() here also has the library
+        ## pak is in (added above for pak's subprocess), which is not part of the user's libraries.
+        nowInstalledAll <- as.data.table(as.data.frame(installed.packages(lib.loc = checkLibs, noCache = TRUE),
                                                        stringsAsFactors = FALSE))
-        # Same guard as nowInstalled above: when installed.packages() returns
-        # an empty matrix the data.table[Package == pkg] expression errors with
-        # "object 'Package' not found".
-        if (!"Package" %in% names(nowInstalledAll)) {
-          nowInstalledAll <- data.table(Package = character(0),
-                                        Version = character(0),
-                                        LibPath = character(0))
-        }
       }
-      elseRow <- nowInstalledAll[Package == pkg]
+      elseRow <- nowInstalledAll[Package == inst]
       if (NROW(elseRow)) {
         elseVer <- elseRow$Version[1]
         vSpec   <- pkgDT$versionSpec[wh[1L]]
@@ -4605,7 +4495,7 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
           set(pkgDT, wh, "installedVersionOK", TRUE)
           set(pkgDT, wh, "Version",            elseVer)
           set(pkgDT, wh, "LibPath",            elseRow$LibPath[1])
-          set(pkgDT, wh, "installResult",      "OK")
+          set(pkgDT, wh, "installResult",      .txtOKKept) # found in another library; pak installed nothing
           next
         }
       }

@@ -44,8 +44,10 @@ parseGitHub <- function(pkgDT, verbose = getOption("Require.verbose")) {
       isGitHub <- which(isGH)
       set(pkgDT, isGitHub, "fullGit", trimVersionNumber(pkgDT$packageFullName[isGitHub]))
       set(pkgDT, isGitHub, "fullGit", masterMainToHead(pkgDT$fullGit[isGitHub]))
-      set(pkgDT, isGitHub, "Account", gsub("^(.*)/.*$", "\\1", pkgDT$fullGit[isGitHub]))
-      set(pkgDT, isGitHub, "RepoWBranch", gsub("^(.*)/(.*)@*.*$", "\\2", pkgDT$fullGit[isGitHub]))
+      ## A subfolder comes before the "@"; anything after it is the branch, which may
+      ## contain "/" (`Acct/Repo@fix/x`) or "%2F" (the form splitGitRepo() reads).
+      set(pkgDT, isGitHub, "Account", gsub("^(.*)/.*$", "\\1", sub("@.*$", "", pkgDT$fullGit[isGitHub])))
+      set(pkgDT, isGitHub, "RepoWBranch", sub("^[^/]*/", "", pkgDT$fullGit[isGitHub]))
       set(pkgDT, isGitHub, "hasSubFolder", grepl("/", pkgDT$Account[isGitHub]))
       if (any(pkgDT$hasSubFolder, na.rm = TRUE)) { # fix both Account and RepoWBranch
         hasSubFold <- which(pkgDT$hasSubFolder)
@@ -60,7 +62,7 @@ parseGitHub <- function(pkgDT, verbose = getOption("Require.verbose")) {
               by = seq(sum(hasSubFolder, na.rm = TRUE))
         ]
         pkgDT[hasSubFolder %in% TRUE,
-              RepoWBranch := gsub(paste0("/", GitSubFolder), "", RepoWBranch),
+              RepoWBranch := sub(paste0("/", GitSubFolder), "", RepoWBranch, fixed = TRUE),
               by = seq(sum(hasSubFolder, na.rm = TRUE))
         ]
       }
@@ -68,7 +70,7 @@ parseGitHub <- function(pkgDT, verbose = getOption("Require.verbose")) {
       # set(pkgDT, isGitHub, "Branch", "HEAD")
       set(pkgDT, isGitHub, "Branch", "main")
       wh1 <- which(isGH & grepl("@", pkgDT$RepoWBranch))
-      set(pkgDT, wh1, "Branch", gsub("^.*@(.*)$", "\\1", pkgDT$RepoWBranch[wh1]))
+      set(pkgDT, wh1, "Branch", gsub("%2F", "/", sub("^[^@]*@", "", pkgDT$RepoWBranch[wh1]), ignore.case = TRUE))
       set(pkgDT, NULL, c("RepoWBranch", "fullGit"), NULL)
     }
   }
@@ -79,19 +81,7 @@ parseGitHub <- function(pkgDT, verbose = getOption("Require.verbose")) {
 #' @rdname DESCRIPTION-helpers
 #' @param file A file path to a DESCRIPTION file
 DESCRIPTIONFileVersionV <- function(file, purge = getOption("Require.purge", FALSE)) {
-  if (is.null(envPkgDepDESCFile())) purge <- dealWithCache(purge, checkAge = FALSE)
   out <- lapply(file, function(f) {
-    out <- if (!is.null(envPkgDepDESCFile())) {
-      if (purge && length(f) == 1) suppressWarnings(rm(f, envir = envPkgDepDESCFile()))
-      if (length(f) == 1) {
-        get0(f, envir = envPkgDepDESCFile())
-      } else {
-        f
-      }
-    } else {
-      NULL
-    }
-
     if (isTRUE(any(file.exists(f))))
       lines <- readLinesWithHandlers(f)
     else
@@ -117,9 +107,6 @@ DESCRIPTIONFileVersionV <- function(file, purge = getOption("Require.purge", FAL
     })
     out <- gsub("Version: ", "", vers_line)
     if (length(out) == 0) out <- NA
-    if (length(f) == 1) {
-      assign(f, out, envir = envPkgDepDESCFile())
-    }
     out
   })
   unlist(out)
@@ -143,16 +130,21 @@ DESCRIPTIONFileOtherV <- function(file, other = "RemoteSha") {
   unlist(out)
 }
 
-.compareVersionV <- Vectorize(compareVersion)
-.evalV <- Vectorize(eval, vectorize.args = "expr")
-.parseV <- Vectorize(parse, vectorize.args = "text")
+# The commit an installed package was built from: RemoteSha (pak), else
+# GithubSHA1 (Require); NA if neither is recorded.
+installedSHA <- function(descFile) {
+  sha <- DESCRIPTIONFileOtherV(descFile, other = "RemoteSha")
+  if (is.na(sha) || !nzchar(sha)) sha <- DESCRIPTIONFileOtherV(descFile, other = "GithubSHA1")
+  sha
+}
 
 #' GitHub package tools
 #'
 #' A series of helpers to access and deal with GitHub packages
 #'
 #' @details
-#' `dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com
+#' `dlGitHubDESCRIPTION` retrieves the DESCRIPTION file from GitHub.com. It is
+#' deprecated: `Require` no longer uses it, as dependencies are resolved by pak.
 #'
 #' @rdname DESCRIPTION-helpers
 #' @export
@@ -161,13 +153,8 @@ DESCRIPTIONFileOtherV <- function(file, other = "RemoteSha") {
 #' @inheritParams Require
 dlGitHubDESCRIPTION <- function(pkg, purge = getOption("Require.purge", FALSE),
                                 verbose = getOption("Require.verbose")) {
+  .Deprecated(msg = "dlGitHubDESCRIPTION() is deprecated; Require no longer uses it.")
   dlGitHubFile(pkg, "DESCRIPTION", purge = purge, verbose = verbose)
-}
-
-#' @inheritParams Require
-dlGitHubNamespace <- function(pkg, purge = getOption("Require.purge", FALSE),
-                              verbose = getOption("Require.verbose")) {
-  dlGitHubFile(pkg, "NAMESPACE", purge = purge, verbose = verbose)
 }
 
 pkgDTtoPackageFullName <- function(pkg) {
@@ -221,7 +208,8 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
       hasNonHead <- anyHEAD %in% FALSE
       if (isTRUE(any(anyHEAD %in% TRUE))) {
         # check if it is in this call to Require or pkgDep, based on time: delete if not
-        stRequire <- get0("stRequire", envir = whereInStack("stRequire"))
+        stRequireEnv <- whereInStack("stRequire") # NULL if not called from Require
+        stRequire <- if (is.null(stRequireEnv)) NULL else get0("stRequire", envir = stRequireEnv)
         if (!is.null(stRequire)) {
           dtime <- difftime(stRequire, file.info(destFile2)[, "mtime"], units = "secs")
           whThisCall <- dtime < 0
@@ -231,7 +219,7 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
         versionLocalOK[anyHEAD] <- FALSE
       }
       if (isTRUE(any(hasNonHead)))
-        versionLocalOK <- compareVersion2(versionLocal[hasNonHead],
+        versionLocalOK[hasNonHead] <- compareVersion2(versionLocal[hasNonHead],
                                           pkgDT$versionSpec[pkgDT$repoLocation == .txtGitHub][feDF][hasNonHead],
                                           inequality = pkgDT$inequality[feDF][hasNonHead])
       versionLocalNotOK <- versionLocalOK %in% FALSE
@@ -246,14 +234,6 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
 
     if (!isTRUE(getOption("Require.offlineMode"))) {
       alreadyExists <- rmEmptyFiles(pkgDT$destFile)
-      if (any(alreadyExists)) {
-        fs <- file.size(pkgDT$destFile)
-        tooSmall <- fs < 100
-        if (any(tooSmall %in% TRUE)) {
-          unlink(pkgDT$destFile[which(tooSmall)])
-          alreadyExists <- tooSmall %in% FALSE
-        }
-      }
       if (any(!alreadyExists)) {
         # withCallingHandlers( # if offline
         pkgDT[which(repoLocation == .txtGitHub & alreadyExists %in% FALSE),
@@ -270,18 +250,9 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
       old <- grep("filepath|destFile", colnames(pkgDT), value = TRUE)[1]
       wh <- which(pkgDT$repoLocation == .txtGitHub)
       DESCFileVals <- pkgDT[[old]][wh]
-      if (identical("DESCRIPTION", filename)) {
-        cn <- "DESCFile"
-        # set(pkgDT, wh, "DESCFile", pkgDT[[old]][wh])
-      } else {
-        cn <- "filename"
-        # set(pkgDT, wh, "filename", pkgDT[[old]][wh])
-      }
-
     } else {
       wh <- NULL
       DESCFileVals <- pkgDT[["destFile"]]
-      cn <- "DESCFile"
     }
     set(pkgDT, wh, "DESCFile", DESCFileVals)
 
@@ -309,6 +280,8 @@ dlGitHubFile <- function(pkg, filename = "DESCRIPTION",
 #' It has been borrowed from a sub-set of the code in a non-exported function:
 #' `remotes:::download_version_url`
 dlArchiveVersionsAvailable <- function(package, repos = getOption("repos"), verbose = getOption("Require.verbose")) {
+  if (is.null(pkgDepEnv())) # e.g. the first Require function called in a session
+    envPkgDepCreate()
   info <- list()
   for (repo in repos) {
     archiveFile <- archiveFile(repo) # sprintf("%s/src/contrib/Meta/archive.rds", repo)
@@ -322,9 +295,7 @@ dlArchiveVersionsAvailable <- function(package, repos = getOption("repos"), verb
         warning = function(e) {
           # "cannot open URL 'https://predictiveecology.r-universe.dev/src/contrib/Meta/archive.rds': HTTP status was '404 Not Found'"
           #  this seems to be because r-universe.dev doesn't keep archives
-          options(Require.checkInternet = TRUE)
-          if (!internetExists())
-            setOfflineModeTRUE(verbose = verbose)
+          setOfflineModeTRUE(verbose = verbose, force = TRUE) # look, whatever Require.checkInternet is
           #
           #
           list()
@@ -398,10 +369,7 @@ installedVers <- function(pkgDT, libPaths, standAlone = FALSE) {
           lp <- ip$LibPath[ip$Package %in% Package][1]
           as.character(packageVersion(Package, lp))
         }, error = function(e) NA_character_), by = "Package"]
-        ip <- try(installedPkgsCurrent[ip, on = "Package"])
-        if (is(ip, "try-error")) {
-          browserDeveloper("Error 234")
-        }
+        ip <- installedPkgsCurrent[ip, on = "Package"]
         ip[!is.na(VersionFromPV), Version := VersionFromPV]
       }
     }
@@ -444,7 +412,6 @@ useLoadedIfSufficient <- function(pkgDT,
   if (!length(candidates)) return(pkgDT)
   loaded <- loadedNamespaces()
   loaded <- setdiff(loaded, .basePkgs)
-  if (!length(loaded)) return(pkgDT)
   if (!"loadedSufficient" %in% names(pkgDT))
     set(pkgDT, NULL, "loadedSufficient", FALSE)
   # `(HEAD)` is a Require-specific pin that means "the latest commit of the
@@ -468,9 +435,7 @@ useLoadedIfSufficient <- function(pkgDT,
     # the current tip of branch X" because we have no commit hash to compare.
     # Forward to the normal install path, which lets pak fetch the tip.
     if (isTRUE(pkgDT[[hasHEADtxt]][i])) next
-    loadedVer <- tryCatch(as.character(getNamespaceVersion(pkg)),
-                          error = function(e) NA_character_)
-    if (is.na(loadedVer) || !nzchar(loadedVer)) next
+    loadedVer <- as.character(getNamespaceVersion(pkg))
     vSpec <- pkgDT[["versionSpec"]][i]
     ineq  <- pkgDT[["inequality"]][i]
     hasConstraint <- !is.na(vSpec) && nzchar(vSpec) &&
@@ -545,13 +510,10 @@ available.packagesCached <- function(repos, purge, verbose = getOption("Require.
   }
   cap <- list()
   isMac <- isMacOS()#tolower(SysInfo["sysname"]) == "darwin"
-  isOldMac <- isMac && compareVersion(as.character(getRversion()), "4.0.0") < 0
   isWindows <- isWindows()
 
   if (identical(type, "both")) {
-    types <- if (isOldMac) {
-      c("mac.binary.el-capitan", "source")
-    } else if (!isWindows && !isMac) {
+    types <- if (!isWindows && !isMac) {
       c("source")
     } else {
       c("binary", "source")
@@ -573,14 +535,16 @@ available.packagesCached <- function(repos, purge, verbose = getOption("Require.
   }
 
   reposNoHttp <- gsub("^https*:*/*/*", "", repos)
-  reposShort <- paste(substr(unlist(lapply(strsplit(reposNoHttp, "//"), function(x) {
+  reposShort <- paste(unlist(lapply(strsplit(reposNoHttp, "//"), function(x) {
     tryCatch(x[[1]], silent = TRUE,
              error = function(e) tryCatch(getOption("repos"), silent = TRUE,
                                           error = function(f) "unknown"))
-    })), 1, 20), collapse = "_")
+    })), collapse = "_")
   typesShort <- paste(unlist(lapply(strsplit(types, "//"), function(x) x[[1]])), collapse = "_")
   objNam <- paste0("availablePackages", "_", reposShort, "_", typesShort)
   # existsObjNam <- exists(objNam, envir = pkgDepEnv())
+  if (is.null(pkgDepEnv())) # e.g. the first Require function called in a session
+    envPkgDepCreate()
   out <- get0(objNam, envir = pkgDepEnv(), inherits = FALSE)
 
   if (is.null(out) || NROW(out) == 0 || isTRUE(purge)) {
@@ -731,14 +695,15 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
   allLoaded <- loadedNamespaces()
   # si <- sessionInfo() # sessionInfo can't handle Require when loaded with load_all, under some conditions
   # allLoaded <- c(names(si$otherPkgs), names(si$loadedOnly))
-  others <- pkgDepTopoSortMemoise(pkgs = pkgs, deps = allLoaded, reverse = TRUE, verbose = verbose, purge = FALSE)
-  names(others) <- others
+  # the loaded packages that depend on pkgs must be unloaded first
+  revDeps <- pkgDepTopoSortMemoise(packages = pkgs, reverse = TRUE, verbose = verbose, purge = FALSE)
+  others <- intersect(unlist(revDeps, use.names = FALSE), allLoaded)
   depsToUnload <- c(others, depsToUnload)
   depsToUnload <- depsToUnload[!duplicated(depsToUnload)]
   depsToUnload <- setdiff(depsToUnload, dontTry)
 
   if (length(depsToUnload) > 0) {
-    out <- if (isTRUE(doSort)) pkgDepTopoSortMemoise(pkgs = depsToUnload, purge = FALSE) else NULL
+    out <- if (isTRUE(doSort)) pkgDepTopoSortMemoise(packages = depsToUnload, purge = FALSE) else NULL
     pkgs <- rev(c(names(out), pkgs))
   }
   pkgs <- extractPkgName(pkgs)
@@ -758,7 +723,9 @@ detachAll <- function(pkgs, dontTry = NULL, doSort = TRUE, verbose = getOption("
     dontTry <- c(dontTry, dontTryExtra)
   }
 
-  dontTry <- unique(c(.RequireDependenciesNoBase, "covr", dontTry))
+  # nor the packages R attaches at startup, when named or reached as a dependency:
+  # unloadNamespace() detaches one, then fails as others import it, leaving it off the search path
+  dontTry <- unique(c(.RequireDependenciesNoBase, "base", getOption("defaultPackages"), "covr", dontTry))
   didntDetach <- intersect(dontTry, pkgs)
   pkgs <- setdiff(pkgs, dontTry)
   dontNeedToUnload <- logical()
@@ -810,23 +777,9 @@ isMacOS <- function() {
   isMac <- tolower(SysInfo["sysname"]) == "darwin"
 }
 
-isLinux <- function() {
-  isMac <- tolower(SysInfo["sysname"]) == "linux"
-}
-
 isUbuntuOrDebian <- function() {
   isTRUE(grepl("Ubuntu|Debian", utils::osVersion, ignore.case = TRUE))
 }
-warningCantInstall <- function(pkgs, libPaths = .libPaths()) {
-  warning(
-    "Can't install ", pkgs, "; you will likely need to restart R and run:\n",
-    "-----\n",
-    "install.packages(c('", paste(pkgs, collapse = comma), "'), lib = '", libPaths[1], "')",
-    "\n-----\n...before any other packages get loaded"
-  )
-}
-
-
 ## Internal helper: given a path, append `versionMajorMinor()` so libraries
 ## stay R-version-specific (unless `exact = TRUE`, or the path is in
 ## `R_LIBS_SITE`, or we're in a non-interactive R CMD check tmp libpath).
@@ -843,7 +796,7 @@ rpackageFolder <- function(path = cachePkgDir(), exact = FALSE) {
   siteLibs <- normPathMemoise(strsplit(Sys.getenv("R_LIBS_SITE"), split = ":")[[1]])
   if (normPathMemoise(path) %in% siteLibs) return(path)
 
-  if (interactive() && !endsWith(path, versionMajorMinor())) {
+  if (isInteractive() && !endsWith(path, versionMajorMinor())) {
     ## R CMD check on R >= 4.2 uses a random tmp libpath; skip the
     ## R-version append there so the path the user-set libpath wins.
     file.path(path, versionMajorMinor())
@@ -852,20 +805,6 @@ rpackageFolder <- function(path = cachePkgDir(), exact = FALSE) {
   }
 }
 
-
-preparePkgNameToReport <- function(Package, packageFullName) {
-  pkgsCleaned <- gsub(.grepTooManySpaces, " ", packageFullName)
-  pkgsCleaned <- gsub(.grepTabCR, "", pkgsCleaned)
-  pkgNameInPkgFullName <- unlist(Map(
-    pkg = Package, pfn = packageFullName,
-    function(pkg, pfn) grepl(pkg, pfn)
-  ))
-  Package[!pkgNameInPkgFullName] <- paste0(
-    Package[!pkgNameInPkgFullName], " (",
-    packageFullName[!pkgNameInPkgFullName], ")"
-  )
-  Package
-}
 
 splitGitRepo <- function(gitRepo, default = "PredictiveEcology", masterOrMain = NULL) {
 
@@ -885,12 +824,18 @@ splitGitRepo <- function(gitRepo, default = "PredictiveEcology", masterOrMain = 
 
   leftSeg  <- strsplit(beforeAt, "/", fixed = TRUE)
   rightSeg <- strsplit(afterAt, "/", fixed = TRUE)
+  ## A subfolder before "@" (`Acct/Repo/sub@fix/x`): all of the rest is the branch.
+  subBeforeAt <- lengths(leftSeg) > 2L & nzchar(afterAt)
+  rightSeg[subBeforeAt] <- as.list(afterAt[subBeforeAt])
 
   repo <- lapply(leftSeg, function(x) x[[min(2L, length(x))]])
   acct <- lapply(leftSeg, function(x) if (length(x) > 1L) x[[1L]] else default)
   names(repo) <- names(acct) <- unlist(repo, use.names = FALSE)
 
-  br <- lapply(rightSeg, function(r) if (length(r) && nzchar(r[[1L]])) r[[1L]] else "HEAD")
+  ## A "/" inside a branch name is written "%2F" (`Acct/Repo@feature%2Fx`), since a
+  ## bare "/" after the branch starts a subfolder.
+  br <- lapply(rightSeg, function(r)
+    if (length(r) && nzchar(r[[1L]])) gsub("%2F", "/", r[[1L]], ignore.case = TRUE) else "HEAD")
   names(br) <- names(repo)
 
   ## Anything past acct/repo on the left, plus anything past the branch on the
@@ -911,65 +856,6 @@ splitGitRepo <- function(gitRepo, default = "PredictiveEcology", masterOrMain = 
   }
 
   list(acct = acct, repo = repo, br = br, versionSpec = vs, subFolder = subFolder)
-}
-
-postInstallDESCRIPTIONMods <- function(pkgInstall, libPaths) {
-  whGitHub <- which(pkgInstall$repoLocation %in% .txtGitHub)
-  if (length(whGitHub)) {
-    pkgGitHub <- pkgInstall[whGitHub]
-    for (pk in pkgGitHub[installed %in% TRUE & grepl("OK|restart", installResult)]$Package) {
-      if (is.null(pkgGitHub[["GitSubFolder"]]))
-        set(pkgGitHub, NULL, "GitSubFolder", "")
-      pkgGitHub[Package %in% pk, {
-        file <- file.path(libPaths[1], Package, "DESCRIPTION")
-        txt <- readLines(file)
-        alreadyHasSHA <- grepl("Github|Remote", txt)
-        leaveAlone <- FALSE
-        if (any(alreadyHasSHA)) {
-          if (any(grepl(SHAonGH, txt))) {
-            leaveAlone <- TRUE
-          }
-        }
-
-        if (isFALSE(leaveAlone)) {
-          dups <- duplicated(vapply(strsplit(txt, split = "\\:"),
-                                    function(x) x[[1]], FUN.VALUE = character(1)))
-          if (any(dups)) {
-            # Delete the first version of any duplicated entry -- i.e., take the more recent
-            #   version
-            dupsRev <- duplicated(vapply(strsplit(rev(txt), split = "\\:"),
-                                      function(x) x[[1]], FUN.VALUE = character(1)))
-            txtOut <- rev(rev(txt)[!dupsRev])
-          }
-          if (!exists("txtOut", inherits = FALSE)) {
-
-            beforeTheseLines <- grep("NeedsCompilation:|Packaged:|Author:", txt)
-            insertHere <- min(beforeTheseLines)
-            sha <- SHAonGH
-            newTxt <-
-              paste0("RemoteType: github
-RemoteHost: api.github.com
-RemoteRepo: ", Repo, "
-RemoteUsername: ", Account, "
-RemoteRef: ", Branch, "
-RemoteSha: ", sha, "
-GithubRepo: ", Repo, "
-GithubSubFolder: ", GitSubFolder, "
-GithubUsername: ", Account, "
-GithubRef: ", Branch, "
-GithubSHA1: ", sha, "")
-            newTxt <- strsplit(newTxt, split = "\n")[[1]]
-            newTxt <- gsub("^ +", "", newTxt)
-            txtOut <- c(txt[seq(insertHere - 1)], newTxt, txt[insertHere:length(txt)])
-          }
-          cat(txtOut, file = file, sep = "\n")
-        }
-      }]
-
-    }
-  }
-
-  return(invisible())
 }
 
 #' @importFrom utils unzip
@@ -996,8 +882,9 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   out <- suppressWarnings(
     try(.downloadFileMasterMainAuth(url, destfile = zipFileName, need = "master"), silent = TRUE)
   )
-  if (is(out, "try-error")) {
-    return(out)
+  failed <- if (is(out, "try-error")) out else Find(function(x) is(x, "try-error"), out)
+  if (!is.null(failed)) {
+    return(failed)
   }
 
   out <- lapply(zipFileName, function(zfn) unzip(zfn, exdir = destDir)) # unzip it
@@ -1012,7 +899,7 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   }
   # Finds the common component i.e., the base directory. This will have the SHA as part fo the filename; needs remving
 
-  badDirname <- try(lapply(out, function(d) {
+  badDirname <- lapply(out, function(d) {
     unlist(lapply(out, function(x) {
       for (n in seq(nchar(x[1]))) {
         has <- all(startsWith(x, substr(x[1], 1, n)))
@@ -1022,13 +909,11 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
       }
       normPath(substr(x[1], 1, n - 1))
     }))
-  }))
-  if (is(badDirname, "try-error")) stop("Error 654; something went wrong with downloading & building the package")
+  })
   badDirname <- unlist(badDirname)
-  if (!missing(subFolder))
-    if (isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
-      subFolder <- FALSE
-    }
+  if (missing(subFolder) || isTRUE(is.na(subFolder)) || isTRUE(is.null(subFolder))) {
+    subFolder <- FALSE
+  }
 
   newName <- unlist(Map(
     bad = badDirname, subFolder = subFolder, pkgName = pkgName,
@@ -1060,8 +945,9 @@ downloadRepo <- function(gitRepo, subFolder, overwrite = FALSE, destDir = ".",
   return(normalizePath(repoFull))
 }
 
-getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbose")) {
-  if (nchar(br) == 40) {
+getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbose"),
+                             returnBranch = FALSE) {
+  if (!missing(br) && nchar(br) == 40) {
     return(br)
   }
 
@@ -1131,10 +1017,13 @@ getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbos
 
     gitRefsSplit2 <- strsplit(gitRefsSplit, ":")
 
-    if (any(grepl("master|main|HEAD", unlist(br)))) {
+    ## The whole name only: a branch such as `maintenance` is not main.
+    if (any(br %in% masterMain)) {
       br2 <- masterOrMainFromGitRefs(gitRefsSplit2)
       if (length(br2) > 0)
-        br <- br2
+        ## keep the order set above, the asked-for name first; `br2` comes in
+        ## GitHub's order, so `@master` got main's commit when both exist
+        br <- intersect(br, br2)
       else  {
         gitRefsURL <- paste0(gitRefsURLOrig, paste0("?per_page=100&page=", ii))
         unlink(tf)
@@ -1170,6 +1059,8 @@ getSHAfromGitHub <- function(acct, repo, br, verbose = getOption("Require.verbos
   shaLine <- grep("sha", gitRefsFinal) + 1
   shaLine <- strsplit(gitRefsFinal[shaLine], ",")[[1]][1]
   sha <- gsub(" *[[:punct:]]+(.+)[[:punct:]] *", "\\1", shaLine)
+  ## for master or main, the one the repository has
+  if (isTRUE(returnBranch)) return(branch)
   sha
 }
 
@@ -1230,60 +1121,6 @@ getSHAfromGitHubMemoise <- function(...) {
   return(ret)
 }
 
-loadGitHubSHAsFromDisk <- function(verbose = getOption("Require.verbose")) {
-  ret <- list()
-  pe <- pkgEnv()
-  if (!exists(.txtGetSHAfromGitHub, envir = pe, inherits = FALSE)) {
-    fn <- getSHAFromGitHubDBFilename()
-    if (isTRUE(file.exists(fn))) {
-      out <- readRDS(fn)
-      removeFile <- purgeBasedOnTimeSinceCached(out[[GitHubSHAonDiskCacheTime]])
-      if (!removeFile) { # remove if 24 hours old
-        # if (!exists(.txtGetSHAfromGitHub, envir = pe, inherits = FALSE))
-        pe[[.txtGetSHAfromGitHub]] <- new.env()
-        list2env(out, envir = pe[[.txtGetSHAfromGitHub]])
-      } else {
-        messageVerbose("Purging disk-backed pkgDep cache for GitHub SHA values; it has ",
-                       "been more than ", defaultCacheAgeForPurge, ". Change this by setting ",
-                       "Sys.getenv('R_AVAILABLE_PACKAGES_CACHE_CONTROL_MAX_AGE')",
-                       verbose = verbose, verboseLevel = 2)
-        unlink(fn)
-      }
-    }
-  }
-
-  ret <- getSHAFromPkgEnv()
-  ret <- as.list(lapply(ret, function(x) x[[2]]$output))
-  invisible(ret)
-}
-
-GitHubSHAonDiskCacheTime <- ".GitHubSHAonDiskCacheTime"
-
-saveGitHubSHAsToDisk <- function(preShas) {
-  pe <- pkgEnv()
-  if (exists(.txtGetSHAfromGitHub, envir = pe, inherits = FALSE)) {
-    obj <- getSHAFromPkgEnv()
-    needSave <- if (missing(preShas)) {
-      TRUE
-    } else {
-      length(setdiffNamed(as.list(lapply(obj, function(x) x[[2]]$output)), preShas)) > 0
-    }
-    fn <- getSHAFromGitHubDBFilename() # can return character() if RPackageCache is NULL; but here that is not possible
-    if  (needSave && isTRUE(file.exists(fn))) {
-      dd <- dirname(fn)
-      if (!dir.exists(dd)) dir.create(dd, recursive = TRUE)
-      obj[[GitHubSHAonDiskCacheTime]] <- format(Sys.time())
-      out <- saveRDS(obj, fn)
-    }
-  }
-}
-
-getSHAFromPkgEnv <- function() {
-  pe <- pkgEnv()
-  as.list(pe[[.txtGetSHAfromGitHub]])
-}
-
-
 getSHAFromGitHubDBFilename <- function() {
   ## Require-private bookkeeping (not a package tarball) -- keep next to
   ## the legacy bookkeeping path so existing on-disk state is preserved.
@@ -1296,42 +1133,6 @@ getSHAFromGitHubDBFilename <- function() {
 }
 
 
-
-# .earliestRSPMDate <- "2015-06-06" # THIS WAS MRAN's DATE
-.earliestRSPMDate <- "2017-10-10"
-.latestRSPMDate <- Sys.Date() - 5
-
-#' R versions
-#'
-#' Reference table of R versions and their release dates (2018 and later).
-#'
-#' Update this as needed using `rversions::r_versions()`:
-#'
-#' \verb{
-#' # install.packages("rversions")
-#' v = rversions::r_versions()
-#' keep = which(as.Date(v$date, format = "%Y-%m-%d") >=
-#'              as.Date("2018-01-01", format = "%Y-%m-%d"))
-#' dput(v[keep, c("version", "date")])
-#' }
-rversions <- structure(
-  list(
-    version = c(
-      "3.4.4", "3.5.0", "3.5.1", "3.5.2",
-      "3.5.3", "3.6.0", "3.6.1", "3.6.2", "3.6.3", "4.0.0", "4.0.1",
-      "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.1.0", "4.1.1", "4.1.2",
-      "4.1.3", "4.2.0", "4.2.1"
-    ),
-    date = structure(c(
-      1521101067, 1524467078,
-      1530515071, 1545293080, 1552291489, 1556262303, 1562310303, 1576137903,
-      1582963516, 1587711934, 1591427116, 1592809519, 1602313524, 1613376313,
-      1617174315, 1621321522, 1628579106, 1635753912, 1646899538, 1650611141,
-      1655967933
-    ), class = c("POSIXct", "POSIXt"), tzone = "UTC")
-  ),
-  row.names = 108:128, class = "data.frame"
-)
 
 versionMajorMinor <- function(version = base::version) {
   if (!is(version, "simple.list")) {
@@ -1413,11 +1214,11 @@ internetExists <- function(verbose = getOption("Require.verbose"),
 
 #' A list of R packages that should likely be installed from Source, not Binary
 #'
-#' The list of R packages that `Require` installs from source on Linux, even if
-#' the `getOptions("repos")` is a binary repository. This list can be updated by
-#' the user by modifying the options `Require.spatialPkgs` or
-#' `Require.otherPkgs`. Default "force source only packages" are visible with
-#' `RequireOptions()`.
+#' Deprecated. This was the list of R packages that the non-pak install path
+#' installed from source on Linux, even if `getOptions("repos")` was a binary
+#' repository. That path has been removed, and the list no longer affects
+#' installation. The function still returns the list, built from the options
+#' `Require.spatialPkgs` and `Require.otherPkgs`.
 #' @param spatialPkgs A character vector of package names that focus on spatial analyses.
 #' @param otherPkgs A character vector of package names that often
 #'   require system specific compilation.
@@ -1428,6 +1229,8 @@ internetExists <- function(verbose = getOption("Require.verbose"),
 sourcePkgs <- function(additional = NULL,
                        spatialPkgs = NULL,
                        otherPkgs = NULL) {
+  .Deprecated(msg = paste0("sourcePkgs() is deprecated; the list no longer affects ",
+                           "installation, which is always done by pak."))
   .spatialPkgs <- getOption("Require.spatialPkgs")
   if (is.null(spatialPkgs)) {
     spatialPkgs <- .spatialPkgs
@@ -1441,16 +1244,6 @@ sourcePkgs <- function(additional = NULL,
 
 srcPackageURLOnCRAN <- "https://cloud.r-project.org/"
 
-stripHTTPAddress <- function(addr) {
-  addr <- gsub("https://(.+)", "\\1", unname(addr))
-  addr <- gsub("/$", "", unname(addr))
-  addr
-}
-
-
-
-
-
 masterMainHEAD <- function(url, need) {
   hasMasterMain <- grepl(masterMainGrep, url)
   hasMaster <- grepl(masterGrep, url)
@@ -1459,22 +1252,14 @@ masterMainHEAD <- function(url, need) {
     # Good -- try both master and main
     br <- need
   } else if (any(hasMasterMain) && need %in% "HEAD") {
-    # need change
-    br <- "HEAD"
-    url <- gsub(masterMainGrep, paste0("/", br, "\\1"), url)
+    # HEAD is the default branch whatever its name, so there is no other branch to try
+    return(gsub(masterMainGrep, "/HEAD\\2", url))
   }
-  HEADgrepForGitBranch <- paste0("/", paste("HEAD", collapse = "|"), "(/|\\.)")
-  hasHEAD <- grepl(HEADgrepForGitBranch, url)
-  if (any(hasHEAD) && need %in% masterMain) {
-    br <- need
-    url <- gsub(HEADgrepForGitBranch, paste0("/", br, "\\1"), url)
-  }
-  if (any(hasHEAD) && need %in% "HEAD") {
-    br <- "HEAD"
-  }
+  # A HEAD url is left as is, whatever `need` is: GitHub serves HEAD as the default branch,
+  # whatever its name. (It was rewritten to `need`, i.e. master, and main was never tried.)
   if (any(hasMasterMain) && length(url) == 1) {
     newBr <- masterMain[hasMain + 1]
-    url[[2]] <- gsub(masterMainGrep, paste0("/", newBr, "\\1"), url)
+    url[[2]] <- gsub(masterMainGrep, paste0("/", newBr, "\\2"), url)
   }
   url
 }
@@ -1501,8 +1286,8 @@ masterMainHEAD <- function(url, need) {
   ## for slow connections fetching a multi-MB GitHub source zip (the bare
   ## `download.file` calls below inherit it). Raise it for the duration of
   ## this call, with `Require.downloadTimeout` (seconds) as the user-facing
-  ## knob. The legacy non-pak path is the only one that reaches here; under
-  ## `Require.usePak = TRUE` pak's own libcurl downloader is used instead.
+  ## knob. Package installs do not come through here: pak's own libcurl
+  ## downloader is used for those.
   oldTimeout <- getOption("timeout")
   options(timeout = max(oldTimeout, getOption("Require.downloadTimeout", 300L)))
   on.exit(options(timeout = oldTimeout), add = TRUE)
@@ -1512,8 +1297,6 @@ masterMainHEAD <- function(url, need) {
   hasMasterMain <- grepl(masterMainGrep, url)
   if (!all(hasMasterMain)) {
     if (length(url) > 1) stop("This function is not vectorized")
-    if (length(url) != length(destfile))
-      stop("destfile must be same length as url")
   }
   url <- masterMainHEAD(url, need) # makes 2
 
@@ -1521,7 +1304,7 @@ masterMainHEAD <- function(url, need) {
   token <- checkForToken()
   # token <- NULL
   # usesGitCreds <- requireNamespace("gitcreds", quietly = TRUE) &&
-  #   requireNamespace("httr", quietly = TRUE)
+  #   requireNamespace("curl", quietly = TRUE)
   # if (usesGitCreds) {
   #   token <- getGitCredsToken()
   # }
@@ -1547,34 +1330,35 @@ masterMainHEAD <- function(url, need) {
       if (!is.null(urls[["FALSE"]])) {
         outNotMasterMain <-
           Map(URL = urls[["FALSE"]], MoreArgs = list(df = destfile), function(URL, df) {
+            lastErr <- "download failed"
             for (tryNum in 1:2) {
               if (!isTRUE(getOption("Require.offlineMode"))) {
 
                 if (is.null(token)) {
                   tryCatch(
                     {
-                      if (!dir.exists(dirname(df))) dir.create(dirname(df), recursive = TRUE)
                       download.file(URL, destfile = df, quiet = TRUE) # need TRUE to hide ghp
                     },
                     error = function(e) {
                       if (is.null(token))
                         e$message <- stripGHP(ghp, e$message)
+                      lastErr <<- e$message
                       if (tryNum > 1)
                         messageVerbose(e$message, verbose = verbose)
                     })
                 } else {
-                  a <- try(GETWauthThenNonAuth(url, token, verbose = verbose))
+                  a <- try(curlGETauth(URL, token, verbose = verbose), silent = TRUE)
                   if (is(a, "try-error")) {
-                    if (any(grepl("Could not resolve host", a))) {
+                    # as without a token: keep the error and try again; reading the content of a
+                    # try-error stopped with "is.response(x) is not TRUE"
+                    lastErr <- conditionMessage(attr(a, "condition"))
+                    if (tryNum > 1)
+                      messageVerbose(lastErr, verbose = verbose)
+                    if (any(grepl("Could not resolve host", a)))
                       warning(a)
-                      next
-                    }
+                    next
                   }
-                  # a <- httr::GET(url, httr::add_headers(Authorization = token))
-                  # if (grepl("Bad credentials", a) || grepl("404", a$status_code))
-                  #   a <- httr::GET(url, httr::add_headers())
-                  data <- httr::content(a, "raw")
-                  writeBin(data, df)
+                  writeBin(a$content, df)
                 }
                 if (file.exists(df))
                   break
@@ -1582,8 +1366,12 @@ masterMainHEAD <- function(url, need) {
                   URL <- stripGHP(ghp, URL) # this seems to be one of the causes of failures -- the GHP sometimes fails
               }
             }
+            # a try-error, like the master/main branch below, so that the retry and callers see it
+            if (!file.exists(df)) return(invisible(structure(lastErr, class = "try-error")))
             return(invisible())
           })
+        if (is.null(token)) # Map names its result by URL, which holds the GITHUB_PAT
+          names(outNotMasterMain) <- stripGHP(ghp, names(outNotMasterMain))
       }
       if (!is.null(urls[["TRUE"]])) { # should be sequential because they are master OR main
         for (wh in seq(urls[["TRUE"]])) {
@@ -1592,12 +1380,10 @@ masterMainHEAD <- function(url, need) {
               outMasterMain <- try(download.file(urls[["TRUE"]][wh], destfile = destfile, quiet = TRUE), silent = TRUE)
             } else {
               outMasterMain <- try(silent = TRUE, {
-                a <- GETWauthThenNonAuth(urls[["TRUE"]][wh], token, verbose = verbose)
-                # a <- httr::GET(urls[["TRUE"]][wh], httr::add_headers(Authorization = token))
-                if (grepl("404", httr::http_status(a)$message))
+                a <- curlGETauth(urls[["TRUE"]][wh], token, verbose = verbose)
+                if (a$status_code == 404L)
                   stop()
-                data <- httr::content(a, "raw")
-                writeBin(data, destfile)
+                writeBin(a$content, destfile)
               })
               if (is.null(outMasterMain)) outMasterMain <- 0
             }
@@ -1614,7 +1400,8 @@ masterMainHEAD <- function(url, need) {
           }
         }
       }
-      ret <- c(outNotMasterMain, outMasterMain)
+      # c() would drop the "try-error" class of a failed master/main download
+      ret <- c(outNotMasterMain, if (is(outMasterMain, "try-error")) list(outMasterMain) else as.list(outMasterMain))
       if (!any(unlist(lapply(ret, is, "try-error")))) {
         break
       }
@@ -1628,12 +1415,6 @@ masterMainHEAD <- function(url, need) {
     if (is.null(token))
       w$message <- stripGHP(ghp, w$message)
     invokeRestart("muffleWarning")
-  },
-  error = function(e) {
-    # strip the ghp from the message
-    if (is.null(token))
-      e$message <- stripGHP(ghp, e$message)
-    stop(e)
   })
 
   ret
@@ -1656,48 +1437,10 @@ messageGithubPAT <- function(ghp, verbose = verbose, verboseLevel = 0) {
   }
 }
 
-notInArchives <- "Not in Archives"
-
-
 masterMain <- c("main", "master")
-masterMainGrep <- paste0("/", paste(masterMain, collapse = "|"), "(/|\\.)")
+masterMainGrep <- paste0("/(", paste(masterMain, collapse = "|"), ")(/|\\.)") # \\2 is the delimiter
 masterGrep <- paste0("/", "master", "(/|\\.)")
 mainGrep <- paste0("/", "main", "(/|\\.)")
-
-extractPkgNameFromWarning <- function(x) {
-
-  if (any(grepl(.txtMsgIsInUse, x)) || # "in use"
-      any(grepl(.txtInstallationPkgFailed, x))) { # "installation of 2 packages failed:"
-    out <- NULL
-    if (isWindows()) {
-      aa <- strsplit(x, "\\'")
-      out <- lapply(aa, function(y) {
-        wh <- grep(", ", y)
-        wh <- c(1, wh)
-        y[c(wh + 1)]
-      })
-    }
-    if (is.na(out) || !isWindows()) {
-      aa <- strsplit(x, "\u2019|\u2018")[[1]]
-      aa <- grep(.txtInstallationPkgFailed, aa, invert = TRUE, value = TRUE)
-      aa <- grep("package|is in use|failed", aa, invert = TRUE, value = TRUE)
-      out <- grep(", ", aa, value = TRUE, invert = TRUE)
-    }
-
-    out <- unlist(out)
-  } else {
-    out <- gsub(".+\u2018(.+)_.+\u2019.*", "\\1", x) # those two escape characters are the inverted commas
-    out <- gsub(".+\u2018(.+)\u2019.*", "\\1", out)
-    out <- gsub("^.+\\'(.+)\\'.+$", "\\1", out)
-    out <- gsub(".+\u2018(.+)\u2019.+", "\\1", out) # package XXX is in use and will not be installed
-  }
-
-  if (isTRUE(any(grepl(.txtCannotOpenFile, x)))) {
-    outs <- strsplit(out, split = "/|\\\\")
-    out <- sapply(outs, function(x) x[length(x) - 1])
-  }
-  out
-}
 
 availablePackagesCachedPath <- function(repos, type) {
   ## Require's own available.packages snapshot -- bookkeeping, not a
@@ -1707,58 +1450,6 @@ availablePackagesCachedPath <- function(repos, type) {
             type, "availablePackages.rds")
 }
 
-installPackagesWithQuiet <- function(ipa, verbose) {
-  if (isWindows())
-    messageVerbose("  -- ", .txtInstallingColon,"\n", verbose = verbose, appendLF = FALSE)
-  if (isWindows() && identical(ipa$type, "source") &&
-      getOption("Require.installPackagesSys") == 0) {
-    op <- options(Ncpus = 1)
-    on.exit(options(op), add = TRUE)
-  }
-
-  if (isTRUE(length(ipa$type) > 1))
-    ipa$type <- ipa$type[2]
-
-  if (getOption("Require.installPackagesSys") &&
-      requireNamespace("sys", quietly = TRUE)){
-    for (i in 1:1) {
-      anyFailed <- NULL
-      out <- #try(
-        sysInstallAndDownload(ipa, splitOn = "pkgs", tmpdir = ipa$destdir,
-                                   doLine = "outfiles <- do.call(install.packages, args)",
-                                   verbose = verbose)
-        #)
-      if (file.exists(out)) {
-        txt <- readLines(out)
-        anyFailed <- grep(.txtInstallationPkgFailed, txt)
-      }
-
-      if (length(anyFailed) == 0)
-        break
-
-      pkgName <- extractPkgNameFromWarning(txt[anyFailed])
-      if (any(is.na(pkgName)))
-        pkgName <- extractPkgNameFromWarning(paste(txt[anyFailed:(anyFailed + 1)], collapse = ""))
-      messageVerbose("Failed installation for: ", paste(pkgName, collapse = ", "),
-                     "\nTrying again ... ", verbose = verbose)
-      ipa$pkgs <- pkgName
-      ipa$available <- ipa$available[ipa$available[, "Package"] %in% pkgName, , drop = FALSE]
-    }
-  } else {
-
-    if (isTRUE(ipa$quiet)) {
-      messSupp2 <- capture.output({
-        messSupp <- capture.output(type = "message", {
-          out <- do.call(install.packages, ipa)
-        })
-      })
-    } else {
-      out <- do.call(install.packages, ipa)
-    }
-  }
-  return(out)
-}
-
 #' @importFrom utils remove.packages
 checkHEAD <- function(pkgDT) {
   if (is.null(pkgDT[[hasHEADtxt]])) {
@@ -1766,25 +1457,6 @@ checkHEAD <- function(pkgDT) {
     set(pkgDT, NULL, hasHEADtxt, grepl(HEADgrepWithParentheses, pkgDT$packageFullName))
   }
   pkgDT
-}
-
-packageFullName <- function(pkgDT) {
-  inequality <- if (is.null(pkgDT[["inequality"]])) "==" else pkgDT[["inequality"]]
-  if (all(colnames(pkgDT) %in% c("GithubRepo", "GithubUsername"))) {
-    ifelse(!is.na(pkgDT$GithubRepo) & nzchar(pkgDT$GithubRepo),
-           paste0(pkgDT$GithubUsername, "/", pkgDT$Package, "@", pkgDT$GithubSHA1),
-           paste0(pkgDT$Package, ifelse(is.na(pkgDT$Version) | is.na(pkgDT$inequality),
-                                        "", paste0(" (", inequality, pkgDT$Version, ")")
-           ))
-    )
-  } else {
-    ifelse(!is.na(pkgDT$Repo) & nzchar(pkgDT$Repo),
-           paste0(pkgDT$Account, "/", pkgDT$Package, "@", pkgDT$SHAonGH),
-           paste0(pkgDT$Package, ifelse(is.na(pkgDT$Version) | is.na(pkgDT$inequality),
-                                        "", paste0(" (", inequality, pkgDT$Version, ")")
-           ))
-    )
-  }
 }
 
 gitHubFileUrl <- function(hasSubFolder, Branch, GitSubFolder, Account, Repo, filename) {
@@ -1820,24 +1492,8 @@ checkAutomaticOfflineMode <- function() {
   }
 }
 
-isRstudioServer <- function () {
-  isRstudioServer <- FALSE
-  if (isRstudio()) {
-    rsAPIFn <- get(".rs.api.versionInfo", as.environment("tools:rstudio"))
-    versionInfo <- rsAPIFn()
-    if (!is.null(versionInfo)) {
-      isRstudioServer <- identical("server", versionInfo$mode)
-    }
-  }
-  isRstudioServer
-}
-
 isRstudio <- function() {
   isTRUE("tools:rstudio" %in% search())
-}
-
-installPackageVerbose <- function(verbose, verboseLevel = 1) {
-  verbose >= verboseLevel && verbose < 5
 }
 
 RequireGitHubCacheFile <- function(pkgDT, filename) {
@@ -1855,11 +1511,12 @@ rmEmptyFiles <- function(files, minSize = 100) {
   if (any(notNAs)) {
     alreadyExists[notNAs] <- file.exists(files[notNAs])
     if (any(alreadyExists[notNAs])) {
-      fs <- file.size(files[notNAs][alreadyExists])
+      exists <- which(alreadyExists)
+      fs <- file.size(files[exists])
       tooSmall <- fs < minSize
       if (any(tooSmall %in% TRUE)) {
-        unlink(files[alreadyExists[notNAs][which(tooSmall)]])
-        alreadyExists[notNAs][alreadyExists] <- tooSmall %in% FALSE
+        unlink(files[exists[tooSmall %in% TRUE]])
+        alreadyExists[exists] <- tooSmall %in% FALSE
       }
     }
   }
@@ -1901,6 +1558,30 @@ GETWauthThenNonAuth <- function(url, token, verbose = getOption("Require.verbose
     a <- httr::GET(url, httr::add_headers())
   }
   a
+}
+
+## What Require itself downloads with: GETWauthThenNonAuth() through curl, which
+## returns the curl_fetch_memory() list (status_code, content) instead of an httr
+## response. GETWauthThenNonAuth() stays on httr for the SpaDES packages, which read
+## its result with httr::content() and httr::stop_for_status().
+curlGETauth <- function(url, token, verbose = getOption("Require.verbose")) {
+  a <- curlGET(url, token)
+  badCreds <- grepl("Bad credentials", rawToChar(a$content[a$content != as.raw(0)]))
+  if (badCreds || a$status_code == 404L) {
+    if (badCreds) messageVerbose(red("Git credentials do not work for this url: ", url,
+                                     "\nAre they expired?"), verbose = verbose)
+    a <- curlGET(url)
+  }
+  a
+}
+
+## One GET, in memory, with the token (if any) as the Authorization header. As before,
+## an HTTP error status is returned, not raised; a connection failure is an error.
+curlGET <- function(url, token = NULL) {
+  h <- curl::new_handle()
+  if (!is.null(token))
+    curl::handle_setheaders(h, Authorization = token)
+  curl::curl_fetch_memory(url, h)
 }
 
 
@@ -2074,7 +1755,7 @@ readLinesWithHandlers <- function(fff) {
     )
   }
 
-  # if (grepl("404", httr::http_status(a)$message)) {
+  # if (a$status_code == 404L) {
   #   offerGitHubSuggestions(account, repo)
   #   stop("The following repository does not seem to exist: \n",
   #        paste(pkgDTNotLocal$packageFullName[has404], collapse = "\n"),
@@ -2135,7 +1816,7 @@ apiGithubDotCom <- "https://api.github.com"
 checkForToken <- function() {
   token <- NULL
   usesGitCreds <- requireNamespace("gitcreds", quietly = TRUE) &&
-    requireNamespace("httr", quietly = TRUE)
+    requireNamespace("curl", quietly = TRUE)
   if (usesGitCreds) {
     token <- getGitCredsToken()
   }
@@ -2163,11 +1844,6 @@ stopOnGitRefsFails <- function(gitRefs, fetf, tf, acct, repo, br) {
     }
     stop(gitRefs)
   }
-}
-
-
-isGitCommitHash <- function(Branch) {
-  grepl("[[:alnum:]]{40}", Branch)
 }
 
 

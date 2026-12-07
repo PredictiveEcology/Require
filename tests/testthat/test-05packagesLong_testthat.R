@@ -47,9 +47,13 @@ test_that("test 5", {
     all(c("data.table", "pak") %in% pkgDep2Names),
     info = paste("pkgDepTest2[[1]] names (after extractPkgName):",
                  paste(sort(pkgDep2Names), collapse = ", ")))
-  testthat::expect_true({
-    all(sort(names(pkgDepTest2$Require)) == sort(pkgDepTest1$Require))
-  })
+  ## pkgDep2() goes one level in: one entry per direct dependency (all of them were
+  ## recursive while pkgDep() ignored recursive = FALSE), each among the recursive ones
+  directDeps <- Require::pkgDep("Require", includeSelf = FALSE, recursive = FALSE)$Require
+  testthat::expect_setequal(names(pkgDepTest2$Require), directDeps)
+  ## by name: the recursive list keeps the highest version any package in the tree asks for
+  testthat::expect_true(all(Require:::extractPkgName(directDeps) %in% Require:::extractPkgName(pkgDepTest1$Require)))
+  testthat::expect_lt(length(directDeps), length(pkgDepTest1$Require))
 
   tmpdirForPkgs <- gsub(".+ ([[:digit:]]\\.[[:digit:]])\\.[[:digit:]].+", "\\1", R.version.string)
   pkgsInstalled <- dir(tmpdirForPkgs, full.names = TRUE)

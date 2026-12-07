@@ -104,17 +104,6 @@ test_that("test 6", {
   b <- pkgDep("Require", which = "most", recursive = FALSE)
   d <- pkgDep("Require", which = TRUE, recursive = FALSE)
   e <- pkgDep("Require", recursive = FALSE)
-  if (!isTRUE(getOption("Require.usePak"))) {
-    testthat::expect_true({
-      isTRUE(all.equal(a, b))
-    })
-    testthat::expect_true({
-      isTRUE(all.equal(a, d))
-    })
-    testthat::expect_true({
-      !isTRUE(all.equal(a, e))
-    })
-  }
   # aAlt <- pkgDepAlt("Require", which = "all", recursive = FALSE, purge = TRUE)
   # bAlt <- pkgDepAlt("Require", which = "most", recursive = FALSE)
   # dAlt <- pkgDepAlt("Require", which = TRUE, recursive = FALSE)
@@ -185,10 +174,10 @@ test_that("test 6", {
   })
   # }
 
-  repr <- pkgDep2("reproducible", recursive = TRUE)
+  repr <- pkgDep2("reproducible", recursive = TRUE)$reproducible
   reprWRSQLIte <- unique(extractPkgName(c(names(repr), unname(unlist(repr)))))
   reprSimple <- pkgDepIfDepRemoved("reproducible", "RSQLite")
-  repr[["RSQLite"]] <- NULL
+  repr[extractPkgName(names(repr)) == "RSQLite"] <- NULL
   reprWORSQLIte <- unique(extractPkgName(c(names(repr), unname(unlist(repr)))))
   testthat::expect_true(identical(sort(reprSimple$Recursive$Remaining), sort(reprWORSQLIte)))
 })

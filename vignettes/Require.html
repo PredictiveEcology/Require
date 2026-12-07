@@ -434,12 +434,12 @@ mechanism now uses <code>pak</code> for both instead of a custom package
 dependency function plus <code>install.packages</code>. This allows a
 user to mix and match <code>pak</code> based manual installs with
 <code>Require</code>-based code. I highlight below the differences
-between using <code>pak</code> and <code>Require</code>, with these new
-default internals. The old, native <code>Require</code> approach still
-works, if the user desires to use it:
-<code>options(Require.usePak = FALSE)</code>.</p>
-<div id="key-features-when-usepak-true" class="section level2">
-<h2>Key features (when <code>usePak = TRUE</code>)</h2>
+between using <code>pak</code> and <code>Require</code>, with these
+internals. The old, native <code>Require</code> approach has been
+removed; <code>options(Require.usePak = FALSE)</code> is ignored, with a
+warning.</p>
+<div id="key-features" class="section level2">
+<h2>Key features</h2>
 <p>Features include:</p>
 <ol style="list-style-type: decimal">
 <li>Fast, parallel installs and downloads (delegated to
@@ -735,165 +735,18 @@ overnight.</p>
 <div id="installing-from-a-snapshot" class="section level2">
 <h2>Installing from a snapshot</h2>
 <p>A snapshot is a flat list of exact pins (CRAN versions and GitHub
-SHAs). On paper, that’s the easiest possible install — every version is
-already chosen. In practice, handing the same list to
-<code>pak::pkg_install()</code> runs into trouble that doesn’t apply to
-a “just install the latest” workflow:</p>
-<ul>
-<li><strong>All-or-nothing solving.</strong> <code>pak</code>’s resolver
-evaluates every pin together. If <em>one</em> pin is unsolvable (an
-archived version, a sub-dep that contradicts another pin), it refuses to
-install anything. <code>Require</code>’s snapshot installer goes
-pin-by-pin with <code>install.packages(dependencies = NA)</code> against
-a synthesized local repo, so a bad row removes one package, not all of
-them.</li>
-<li><strong>Archived / disappeared versions.</strong> Snapshots
-routinely pin versions that have since left CRAN. <code>pak</code> 404s.
-<code>Require</code> substitutes the nearest available archived version
-and reports the substitution.</li>
-<li><strong>Non-CRAN homes.</strong> Rows that came from r-universe,
-RSPM, or another CRAN-alike carry a <code>Repository</code> URL.
-<code>pak</code>’s resolver only consults <code>options(repos)</code>,
-so those rows fail to resolve. <code>Require</code> honours each row’s
-<code>Repository</code> column.</li>
-<li><strong>Incomplete snapshots.</strong> A snapshot built from a
-session that already had a transitive dep loaded from another
-<code>libPath</code> can be missing that dep. <code>pak</code> errors
-with <code>dependency &#39;X&#39; is not available</code>. <code>Require</code>
-auto-fills the missing dep from CRAN/PPM and flags it so the user can
-add it to the snapshot for full reproducibility.</li>
-<li><strong>Opaque failures.</strong> When <code>pak</code> does fail,
-the user sees <code>! error in pak subprocess</code>.
-<code>Require</code> keeps per-package install logs and prints a
-structured report: status (<code>download-failed</code> /
-<code>version-conflict</code> / <code>missing-dep</code> /
-<code>compile-failed</code> / <code>cascade</code> /
-<code>substituted</code> / <code>auto-filled</code>), the reason, and a
-concrete fix.</li>
-<li><strong>Speed on Linux/macOS.</strong> Tarballs are fetched in
-parallel via <code>libcurl</code> multi, with PPM binaries preferred
-(and the right <code>User-Agent</code> set so PPM actually serves
-binaries). The cache is <code>pkgcache</code> — the same cache
-<code>pak</code> uses — so anything downloaded here is reusable by
-<code>pak</code> next time, and vice versa.</li>
-</ul>
-<div id="why-snapshot-install-needs-requires-plumbing-on-top-of-pak" class="section level3">
-<h3>Why snapshot install needs Require’s plumbing on top of
-<code>pak</code></h3>
-<p>It is tempting to assume <code>pak</code>’s own cache would handle a
-snapshot install end-to-end — hand <code>pak</code> a list of
-<code>cran::pkg@version</code> refs and let <code>pkgcache</code>
-deduplicate. We measured this directly. Result, on a 379-package
-snapshot:</p>
-<table>
-<colgroup>
-<col width="45%" />
-<col width="10%" />
-<col width="43%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Strategy</th>
-<th align="center">Cache-warm time</th>
-<th align="left">Outcome</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>Require</code> snapshot installer (<code>local::</code> source
-+ <code>install.packages(type = &quot;binary&quot;)</code>)</td>
-<td align="center"><strong>~60 s</strong></td>
-<td align="left">All pins installed at the snapshot’s exact version</td>
-</tr>
-<tr class="even">
-<td><code>pak::pkg_install(c(&quot;cran::pkgA@verA&quot;, &quot;cran::pkgB@verB&quot;, …))</code></td>
-<td align="center"><strong>~1240 s</strong> (≈18×)</td>
-<td align="left">All packages eventually installed, but several pins
-<em>bumped</em> away from the snapshot version (forced source
-recompile)</td>
-</tr>
-</tbody>
-</table>
-<p>The reason is structural, not a bug in <code>pak</code>. CRAN only
-builds binaries for the <strong>current</strong> version of each
-package; older versions live in <code>src/contrib/Archive/</code> as
-source only. So when <code>pak</code>’s resolver sees
-<code>pkgA@&lt;archived-version&gt;</code>, it constructs the
-source-Archive URL — it never tries a binary URL, because no binary URL
-exists. Even if a binary for that exact pin is sitting in
-<code>pkgcache</code> (because we built it on a previous run),
-<code>pak</code> rebuilds from source. Snapshot installs are dominated
-by archived-version pins, so this is the common case, not the edge
-case.</p>
-<p><code>Require</code>’s snapshot installer works around this with two
-mechanisms <code>pak</code> does not expose:</p>
-<table>
-<colgroup>
-<col width="11%" />
-<col width="54%" />
-<col width="34%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Layer</th>
-<th align="left">What <code>Require</code> does</th>
-<th align="left">What <code>pak</code> alone would do</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Cached binary for an archived pin</td>
-<td align="left"><code>install.packages(type = &quot;binary&quot;, repos = NULL)</code>
-against the cached <code>.tgz</code>/<code>.zip</code> (skips compile
-entirely)</td>
-<td align="left">Rebuild from source archive (no binary URL exists for
-non-current versions)</td>
-</tr>
-<tr class="even">
-<td>Source tarball for an archived pin</td>
-<td align="left"><code>pak::pkg_install(&quot;local::&lt;file&gt;&quot;)</code> —
-bypasses <code>pak</code>’s resolver, installs the on-disk file
-directly</td>
-<td align="left">Re-download from <code>src/contrib/Archive/...</code>
-even if the file is in <code>pkgcache</code> under a different URL
-key</td>
-</tr>
-<tr class="odd">
-<td>Binary <code>local::</code> ref</td>
-<td align="left">n/a — Require routes binaries through
-<code>install.packages</code> instead</td>
-<td align="left">Refuses with “Platform mismatch” — <code>pak</code>’s
-<code>local::</code> is source-only</td>
-</tr>
-<tr class="even">
-<td>GitHub <code>@SHA</code> pin</td>
-<td align="left">Built once, then cached as a binary tarball under a
-synthetic <code>require-snapshot-bin://</code> URL so subsequent runs
-unpack instead of rebuilding</td>
-<td align="left">Rebuild on every run (the synthetic URL key is not part
-of <code>pak</code>’s resolver vocabulary)</td>
-</tr>
-<tr class="odd">
-<td>Bump-and-retry for a pin that won’t compile</td>
-<td align="left">Walks the CRAN Archive listing for newer versions,
-tries each, records the substitution in the diagnostic report</td>
-<td align="left">All-or-nothing: one unsolvable pin aborts the whole
-install</td>
-</tr>
-</tbody>
-</table>
-<p>So <code>Require</code> is using <code>pak</code> for everything
-<code>pak</code> is good at — parallel downloads, the install
-subprocess, the <code>pkgcache</code> cache layout — and adding the
-orchestration layer that turns “snapshot of mostly-archived pinned
-versions” into a workflow that actually finishes in a minute instead of
-twenty.</p>
-<p>Snapshot installs are the default path of
-<code>Require::Install()</code> when an
-<code>inst/snapshot.txt</code>-style file is supplied; the behaviour
-above is what makes “snapshot from one machine, restore on another a
-year later” actually work.</p>
-</div>
+SHAs), written by <code>pkgSnapshot()</code>. Pass the file to
+<code>Require()</code> or <code>Install()</code> to install it:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">pkgSnapshot</span>(<span class="st">&quot;packageVersions.txt&quot;</span>)</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="co"># later, or on another machine</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>Require<span class="sc">::</span><span class="fu">Install</span>(<span class="at">packageVersionFile =</span> <span class="st">&quot;packageVersions.txt&quot;</span>)</span></code></pre></div>
+<p>The snapshot is installed through <code>pak</code> as a closed set:
+each package at its pinned version or commit, in dependency order,
+without following any package’s <code>Remotes</code>. A row’s
+<code>Repository</code> column is added to <code>repos</code>, so rows
+that came from r-universe or another CRAN-alike resolve. The snapshot
+records the R version it was made with, and installing under a different
+R version gives a warning.</p>
 </div>
 <div id="working-offline" class="section level2">
 <h2>Working offline</h2>
@@ -902,8 +755,8 @@ with no internet, as long as they (or compatible builds of them) were
 downloaded once before. This is useful in some settings, including e.g.,
 a high performance computer cluster that has no internet access on the
 compute nodes. Set:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">options</span>(<span class="at">Require.offlineMode =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>Require<span class="sc">::</span><span class="fu">Require</span>(<span class="st">&quot;dplyr&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="fu">options</span>(<span class="at">Require.offlineMode =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>Require<span class="sc">::</span><span class="fu">Require</span>(<span class="st">&quot;dplyr&quot;</span>)</span></code></pre></div>
 <p><code>Require</code> looks for each package in the local
 <code>pak</code> cache and lets <code>pak</code> install from there.
 With a warm cache, installs are near-instant — no rebuild, no
@@ -996,29 +849,9 @@ install failed”, so the cause is unambiguous.</p>
 <td align="left">None (use <code>renv</code> separately)</td>
 </tr>
 <tr class="even">
-<td>Snapshot install (per-row tolerant)</td>
-<td align="left">Yes — bad row removed, rest installs</td>
-<td align="left">No — one unsolvable pin aborts the whole install</td>
-</tr>
-<tr class="odd">
-<td>Substitute archived version when pin is gone</td>
-<td align="left">Yes (nearest available)</td>
-<td align="left">No (fails)</td>
-</tr>
-<tr class="even">
 <td>Honour snapshot row’s <code>Repository</code> column</td>
 <td align="left">Yes</td>
 <td align="left">No (only <code>options(repos)</code>)</td>
-</tr>
-<tr class="odd">
-<td>Auto-fill missing transitive deps in snapshot</td>
-<td align="left">Yes, with diagnostic</td>
-<td align="left">No (errors)</td>
-</tr>
-<tr class="even">
-<td>Per-package failure diagnostic</td>
-<td align="left">Status / reason / fix per package</td>
-<td align="left"><code>! error in pak subprocess</code></td>
 </tr>
 </tbody>
 </table>

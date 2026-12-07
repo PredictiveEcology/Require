@@ -26,6 +26,19 @@ test_that("RequireOptions default Require.usePak is TRUE", {
   testthat::expect_identical(ro[["Require.usePak"]], TRUE)
 })
 
+test_that("Require.usePak = FALSE warns once per session and is ignored", {
+  pe <- Require:::pkgEnv()
+  warned <- pe[["usePakFalseWarned"]]
+  withr::defer(assign("usePakFalseWarned", warned, envir = pe))
+  assign("usePakFalseWarned", NULL, envir = pe)
+  withr::local_options(Require.usePak = FALSE)
+  ## install = FALSE: no network, and the same code runs whatever the option says
+  testthat::expect_warning(res <- Require::Require("Require", install = FALSE),
+                           "non-pak install path has been removed")
+  testthat::expect_true(res)
+  testthat::expect_no_warning(Require::Require("Require", install = FALSE))
+})
+
 # ---------------------------------------------------------------------------
 # 2. pakBuildFailReason()
 # ---------------------------------------------------------------------------
@@ -832,33 +845,25 @@ test_that("versionChanged is FALSE when preVer and installedVer differ only by d
   # (no-op) pak call.
   # Fix: add compareVersion(preVer, installedVer) == 0L guard.
 
-  for (usePak in c(TRUE, FALSE)) {
-    withr::with_options(list(Require.usePak = usePak), {
+  installedVer <- "3.2-1"   # from installed.packages()
+  preVer_dot   <- "3.2.1"   # from as.character(packageVersion(...))
+  preVer_dash  <- "3.2-1"   # identical strings
 
-      installedVer <- "3.2-1"   # from installed.packages()
-      preVer_dot   <- "3.2.1"   # from as.character(packageVersion(...))
-      preVer_dash  <- "3.2-1"   # identical strings
+  versionChanged_old_dot  <- !is.na(preVer_dot) &&
+                              !isTRUE(identical(preVer_dot, installedVer))
+  versionChanged_new_dot  <- !is.na(preVer_dot) &&
+                              !isTRUE(identical(preVer_dot, installedVer)) &&
+                              !isTRUE(compareVersion(preVer_dot, installedVer) == 0L)
+  versionChanged_new_dash <- !is.na(preVer_dash) &&
+                              !isTRUE(identical(preVer_dash, installedVer)) &&
+                              !isTRUE(compareVersion(preVer_dash, installedVer) == 0L)
 
-      versionChanged_old_dot  <- !is.na(preVer_dot) &&
-                                  !isTRUE(identical(preVer_dot, installedVer))
-      versionChanged_new_dot  <- !is.na(preVer_dot) &&
-                                  !isTRUE(identical(preVer_dot, installedVer)) &&
-                                  !isTRUE(compareVersion(preVer_dot, installedVer) == 0L)
-      versionChanged_new_dash <- !is.na(preVer_dash) &&
-                                  !isTRUE(identical(preVer_dash, installedVer)) &&
-                                  !isTRUE(compareVersion(preVer_dash, installedVer) == 0L)
-
-      testthat::expect_true(versionChanged_old_dot,
-        info = paste0("usePak=", usePak,
-                      ": old logic fires spuriously on dot-vs-dash ('3.2.1' vs '3.2-1')"))
-      testthat::expect_false(versionChanged_new_dot,
-        info = paste0("usePak=", usePak,
-                      ": new logic must NOT fire when '3.2.1' and '3.2-1' are semantically equal"))
-      testthat::expect_false(versionChanged_new_dash,
-        info = paste0("usePak=", usePak,
-                      ": new logic must NOT fire for identical dash strings"))
-    })
-  }
+  testthat::expect_true(versionChanged_old_dot,
+    info = "old logic fires spuriously on dot-vs-dash ('3.2.1' vs '3.2-1')")
+  testthat::expect_false(versionChanged_new_dot,
+    info = "new logic must NOT fire when '3.2.1' and '3.2-1' are semantically equal")
+  testthat::expect_false(versionChanged_new_dash,
+    info = "new logic must NOT fire for identical dash strings")
 })
 
 # ---------------------------------------------------------------------------
@@ -947,6 +952,37 @@ test_that("pakRefToBareName output matches installed.packages() rownames", {
                   paste(bareNames, collapse = ", "),
                   ") must all be present in pretendInstalled — if any survive",
                   " as 'pkg@ver' the iter-loop will misclassify them as missing"))
+})
+
+## A GitHub repo named differently from its package: RNCan/BioSimClient_R holds BioSIM, which
+## Imports the GitHub-only J4R. The install levels looked BioSIM up in the dependency graph as
+## "BioSimClient_R", found nothing, and built it beside J4R ("dependency 'J4R' is not
+## available"); an installed BioSIM was then reported still-missing (BiomeBGC_core#12).
+test_that("a GitHub ref uses the package name pak solved, for levels and still-missing checks", {
+  mkdeps <- function(...) data.frame(package = c(...), type = rep("Imports", length(c(...))))
+  pak_result <- data.frame(ref = c("CWFC-CCFB/J4R", "RNCan/BioSimClient_R", "any::cli"),
+                           package = c("J4R", "BioSIM", "cli"),
+                           version = c("1.3.0", "1.1.2", "3.6.5"))
+  pak_result$deps <- list(mkdeps(), mkdeps("J4R", "cli"), mkdeps())
+
+  ## only refs whose repo name differs from the package are mapped
+  refPkg <- Require:::pakRefPkgMap(pak_result)
+  expect_identical(refPkg, c("rncan/biosimclient_r" = "BioSIM"))
+
+  env <- Require:::pakEnv()
+  withr::defer(for (nm in c("pakDepGraph", "pakRefPkgMap"))
+    if (exists(nm, envir = env, inherits = FALSE)) rm(list = nm, envir = env))
+  assign("pakDepGraph", Require:::pakHardDepGraph(pak_result), envir = env)
+  assign("pakRefPkgMap", refPkg, envir = env)
+
+  refs <- c("CWFC-CCFB/J4R", "RNCan/BioSimClient_R")
+  expect_identical(Require:::pakRefToBareName(refs), c("J4R", "BioSIM"))
+  expect_identical(Require:::pakRefToBareName(c("rncan/biosimclient_r@main",
+                                                "RNCan/BioSimClient_R (>= 1.1)",
+                                                "tidyverse/ggplot2@main", "qs@0.27.3")),
+                   c("BioSIM", "BioSIM", "ggplot2", "qs"))
+  levels <- unname(Require:::pakInstallLevels(refs, Require:::pakRefToBareName(refs)))
+  expect_identical(levels, list("CWFC-CCFB/J4R", "RNCan/BioSimClient_R"))
 })
 
 # ---------------------------------------------------------------------------
@@ -1166,10 +1202,9 @@ test_that("pinInstalledForPak returns input unchanged when libPath is empty", {
 # cachePkgDir() consolidation
 #
 # `cachePkgDir()` is the single getter for the package-tarball cache:
-#   * usePak = TRUE  -> pak::cache_summary()$cachepath
-#   * usePak = FALSE -> legacy <cacheDir>/packages/<Rver>
+# pak::cache_summary()$cachepath.
 #
-# `.requirePkgInfoDir()` stays at the legacy path regardless of pak mode --
+# `.requirePkgInfoDir()` stays at <cacheDir>/packages/<Rver> --
 # it holds Require's own bookkeeping (SHA DB, mirrors.csv, pkgDepDB, etc.)
 # which pak doesn't know about. Together these split a previously-overloaded
 # concept and let `R_USER_CACHE_DIR` be the single env-var knob for shared
@@ -1190,26 +1225,8 @@ test_that("cachePkgDir() returns pak's cache path in pak mode", {
   })
 })
 
-test_that("cachePkgDir() returns legacy path when usePak = FALSE", {
-  withr::with_options(list(Require.usePak = FALSE), {
-    legacy <- Require::cachePkgDir()
-    testthat::expect_true(grepl(paste0("packages/", Require:::versionMajorMinor(), "$"),
-                                legacy),
-      info = "non-pak path must be <cacheDir>/packages/<Rver>")
-    testthat::expect_true(startsWith(legacy, Require:::cacheDir()),
-      info = "non-pak path must be a child of cacheDir()")
-  })
-})
-
-test_that(".requirePkgInfoDir() is stable across usePak setting", {
-  withr::with_options(list(Require.usePak = TRUE), {
-    inPak  <- Require:::.requirePkgInfoDir()
-  })
-  withr::with_options(list(Require.usePak = FALSE), {
-    noPak <- Require:::.requirePkgInfoDir()
-  })
-  testthat::expect_identical(inPak, noPak,
-    info = "Require's bookkeeping dir must not move when pak is toggled")
+test_that(".requirePkgInfoDir() keeps the <cacheDir>/packages/<Rver> layout", {
+  inPak <- Require:::.requirePkgInfoDir()
   testthat::expect_true(grepl(paste0("packages/", Require:::versionMajorMinor(), "$"),
                               inPak),
     info = ".requirePkgInfoDir() must keep the legacy <cacheDir>/packages/<Rver> layout")
@@ -1262,26 +1279,6 @@ test_that("cacheClearPackages(packages=...) delegates to pak::cache_delete()", {
     info = "with `packages` arg, full clean must NOT be called")
   testthat::expect_identical(deleteArgs$package, c("ps", "callr"),
     info = "package names must be forwarded as `package =` arg to pak::cache_delete()")
-})
-
-test_that("cacheClearPackages() under usePak=FALSE keeps walking the legacy bookkeeping dir", {
-  ## When usePak is off, the function must NOT invoke pak's API. We
-  ## verify by mocking pak's funcs to fail loudly and confirming neither
-  ## is invoked.
-  skip_if_not_installed("pak")
-  testthat::local_mocked_bindings(
-    cache_clean = function() stop("pak::cache_clean called under usePak=FALSE"),
-    cache_delete = function(...) stop("pak::cache_delete called under usePak=FALSE"),
-    .package = "pak"
-  )
-  withr::with_options(list(Require.usePak = FALSE), {
-    res <- tryCatch(
-      Require::cacheClearPackages(ask = FALSE, verbose = -1),
-      error = function(e) e
-    )
-    testthat::expect_false(inherits(res, "error"),
-      info = "legacy path must not call pak's API")
-  })
 })
 
 # ---------------------------------------------------------------------------
@@ -1576,6 +1573,37 @@ test_that("pakInstallFiltered aborts install when a hard dep is unresolved (pre-
   )
 })
 
+# (d2) -- the pre-install check must read the deps of the build that will be
+#         installed, not of an older/newer build of the same package that sits
+#         in another library on the path (e.g. R_LIBS_SITE). Such a build is
+#         about to be replaced; its deps (here "notInstalledDep") are not the
+#         plan's, and used to stop the install: "depends on (not installed,
+#         not in plan)".
+test_that("pakInstalledIsReplaced: installed build differs from the version pak resolved", {
+  outerLib <- file.path(tempdir(), paste0("outerLib", sample(1e5, 1)))
+  dir.create(file.path(outerLib, "fakeOuterPkg"), recursive = TRUE)
+  on.exit(unlink(outerLib, recursive = TRUE), add = TRUE)
+  descPath <- file.path(outerLib, "fakeOuterPkg", "DESCRIPTION")
+  writeLines(c("Package: fakeOuterPkg", "Version: 2.0.0",
+               "Imports: notInstalledDep"), descPath)
+
+  env <- Require:::pakEnv()
+  hadMap <- exists("pakResolvedVersionMap", envir = env, inherits = FALSE)
+  oldMap <- get0("pakResolvedVersionMap", envir = env, inherits = FALSE)
+  on.exit(if (hadMap) assign("pakResolvedVersionMap", oldMap, envir = env)
+          else rm("pakResolvedVersionMap", envir = env), add = TRUE)
+
+  assign("pakResolvedVersionMap", c(fakeOuterPkg = "1.0.0"), envir = env)
+  expect_true(Require:::pakInstalledIsReplaced("fakeOuterPkg", descPath))
+
+  assign("pakResolvedVersionMap", c(fakeOuterPkg = "2.0.0"), envir = env)
+  expect_false(Require:::pakInstalledIsReplaced("fakeOuterPkg", descPath))
+
+  ## pak resolved nothing for this package: keep checking
+  assign("pakResolvedVersionMap", c(otherPkg = "1.0.0"), envir = env)
+  expect_false(Require:::pakInstalledIsReplaced("fakeOuterPkg", descPath))
+})
+
 # (c) -- pinInstalledForPak's own semantics are unchanged: it respects
 #        user-supplied version specs and GitHub/url::/@-pinned refs.
 #        This is what lets the new always-pin behaviour stay safe: if a
@@ -1790,6 +1818,81 @@ test_that("dedupInstallRefs keeps the GitHub ref and drops the same-package CRAN
   testthat::expect_true("DBI" %in% out$Package)   # untouched
 })
 
+# A package requested both as a GitHub ref and as plain CRAN refs (a module's
+# reqdPkgs) must stay a GitHub ref in pkgDT. trimRedundancies() used to keep the
+# versioned CRAN row and drop the unversioned GitHub ref, so pakInstallFiltered
+# asked pak for CRAN `SpaDES.tools@<GitHub dev version>`, which never installs.
+test_that("pakDepsToPkgDT keeps a user GitHub ref over same-package versioned CRAN refs", {
+  skip_if_not_installed("pak")
+  dep <- function(ref, package, op, version)
+    data.frame(ref = ref, type = rep("imports", length(ref)), package = package,
+               op = op, version = version)
+  fake_resolve <- function(pkgsForPak, wh, repos, verbose, purge, userPkgs = NULL,
+                           type = getOption("pkgType")) {
+    d <- data.frame(package = c("LandR", "SpaDES.tools"),
+                    version = c("1.2.0.9050", "2.1.3.9013"),
+                    ref = c("PredictiveEcology/LandR@development",
+                            "PredictiveEcology/SpaDES.tools@development"),
+                    type = "github", direct = TRUE, lib_status = "new")
+    # LandR's Remotes: PredictiveEcology/SpaDES.tools@development
+    d$deps <- I(list(dep("PredictiveEcology/SpaDES.tools@development", "SpaDES.tools",
+                         ">=", "2.1.1"),
+                     dep(character(), character(), character(), character())))
+    d
+  }
+  packages <- c("PredictiveEcology/SpaDES.tools@development",
+                "PredictiveEcology/LandR@development",
+                "SpaDES.tools", "SpaDES.tools (>= 2.0.0)", "SpaDES.tools (>= 1.0.2)")
+  pkgDT <- testthat::with_mocked_bindings(
+    pakDepsResolve = fake_resolve,
+    Require:::pakDepsToPkgDT(packages, which = c("Imports", "Depends", "LinkingTo"),
+                             libPaths = withr::local_tempdir(), standAlone = TRUE,
+                             verbose = -2, purge = TRUE))
+  st <- pkgDT[Package == "SpaDES.tools"]$packageFullName
+  testthat::expect_true(length(st) > 0)
+  testthat::expect_true(all(startsWith(st, "PredictiveEcology/SpaDES.tools@development")),
+    info = paste("SpaDES.tools rows:", paste(st, collapse = ", ")))
+})
+
+# setupProject, 2026-10-03. (1) The global listed "PredictiveEcology/LandR@development"
+# and a module "PredictiveEcology/LandR@development (>= 1.2.0.9046)"; the floor was
+# dropped, so an installed LandR 1.2.0.9045 was never upgraded. (2) SpaDES.core's
+# Depends "reproducible (>= 3.2.1.9062)" became a plain CRAN row that displaced the
+# user's GitHub ref, and pak was asked for CRAN `reproducible@3.2.1.9063` (fixed in #218).
+test_that("pakDepsToPkgDT keeps a GitHub ref's version floor from any duplicate", {
+  skip_if_not_installed("pak")
+  dep <- function(ref, package, op, version)
+    data.frame(ref = ref, type = rep("depends", length(ref)), package = package,
+               op = op, version = version)
+  none <- dep(character(), character(), character(), character())
+  fake_resolve <- function(pkgsForPak, wh, repos, verbose, purge, userPkgs = NULL,
+                           type = getOption("pkgType")) {
+    d <- data.frame(package = c("LandR", "reproducible", "SpaDES.core"),
+                    version = c("1.2.0.9046", "3.2.1.9063", "3.2.1.9034"),
+                    ref = c("PredictiveEcology/LandR@development",
+                            "PredictiveEcology/reproducible@development",
+                            "PredictiveEcology/SpaDES.core@development"),
+                    type = "github", direct = TRUE, lib_status = "update")
+    d$deps <- I(list(none, none,
+                     dep("reproducible", "reproducible", ">=", "3.2.1.9062")))
+    d
+  }
+  packages <- c("PredictiveEcology/SpaDES.core@development",
+                "PredictiveEcology/reproducible@development (>= 3.2.1.9061)",
+                "PredictiveEcology/LandR@development",
+                "reproducible (>= 2.1.0)",
+                "PredictiveEcology/LandR@development (>= 1.2.0.9046)")
+  pkgDT <- testthat::with_mocked_bindings(
+    pakDepsResolve = fake_resolve,
+    Require:::pakDepsToPkgDT(packages, which = c("Imports", "Depends", "LinkingTo"),
+                             libPaths = withr::local_tempdir(), standAlone = TRUE,
+                             verbose = -2, purge = TRUE))
+  testthat::expect_identical(pkgDT[Package == "LandR"]$packageFullName,
+                             "PredictiveEcology/LandR@development (>= 1.2.0.9046)")
+  testthat::expect_identical(pkgDT[Package == "reproducible"]$packageFullName,
+                             "PredictiveEcology/reproducible@development (>= 3.2.1.9062)")
+})
+
 test_that("dedupInstallRefs keeps the strictest constraint among duplicate CRAN rows", {
   dt <- data.table::data.table(
     Package         = c("stringfish", "stringfish"),
@@ -1846,6 +1949,163 @@ test_that("isExplicitShaPin qualifies only bare GitHub @sha refs", {
   ))
   testthat::expect_equal(qualifies,
                          c(TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE))
+})
+
+# Installing from a snapshot: another snapshotted package's Remotes names the same
+# package at a branch, so pak resolves it twice (the branch HEAD and the pinned
+# commit). The pin must take the commit's version, not the first row by name.
+sha_pin_pkgs <- function(sha) c(paste0("FOR-CAST/fireregimetools@", sha), "clusters")
+sha_pin_resolve <- function(sha, branchFirst = TRUE) {
+  function(pkgsForPak, wh, repos, verbose, purge, userPkgs = NULL,
+           type = getOption("pkgType")) {
+    d <- data.frame(package = c("fireregimetools", "fireregimetools", "clusters"),
+                    version = c("0.1.0.9010", "0.1.0.9008", "0.0.85"),
+                    ref = c("FOR-CAST/fireregimetools@main",
+                            paste0("FOR-CAST/fireregimetools@", sha),
+                            "PredictiveEcology/clusters@development"),
+                    type = "github", direct = TRUE, lib_status = "new")
+    if (!branchFirst) d <- d[c(2, 1, 3), ]
+    none <- data.frame(ref = character(), type = character(), package = character(),
+                       op = character(), version = character())
+    d$deps <- I(rep(list(none), nrow(d)))
+    d
+  }
+}
+
+test_that("a pinned GitHub commit takes the version of its own pak row, not the branch row's", {
+  skip_if_not_installed("pak")
+  sha <- "236a7656995420fc1f864742d4f861ae7ad0e27f"
+  for (branchFirst in c(TRUE, FALSE)) {
+    pkgDT <- testthat::with_mocked_bindings(
+      pakDepsResolve = sha_pin_resolve(sha, branchFirst),
+      Require:::pakDepsToPkgDT(sha_pin_pkgs(sha),
+                               which = c("Imports", "Depends", "LinkingTo"),
+                               libPaths = withr::local_tempdir(), standAlone = TRUE,
+                               verbose = -2, purge = TRUE))
+    testthat::expect_identical(
+      pkgDT[Package == "fireregimetools"]$packageFullName,
+      paste0("FOR-CAST/fireregimetools@", sha, " (== 0.1.0.9008)"),
+      info = paste("branch row first:", branchFirst))
+  }
+})
+
+# Dev versions do not always bump per commit, so a same-version, different-commit
+# install must be recognised by the SHA recorded in the installed DESCRIPTION.
+test_that("whichToInstall reinstalls a pinned commit whose installed SHA differs at the same version", {
+  sha <- "236a7656995420fc1f864742d4f861ae7ad0e27f"
+  lib <- withr::local_tempdir()
+  mkInstalled <- function(pkg, field, value) {
+    dir.create(file.path(lib, pkg))
+    writeLines(c(paste0("Package: ", pkg), "Version: 0.1.0.9008",
+                 paste0(field, ": ", value)), file.path(lib, pkg, "DESCRIPTION"))
+  }
+  mkInstalled("fireregimetools", "RemoteSha", strrep("a", 40))      # other commit
+  mkInstalled("samecommit", "GithubSHA1", sha)                      # same commit
+  mkInstalled("abbrev", "RemoteSha", sha)                           # pin is abbreviated
+  refs <- c(paste0("FOR-CAST/fireregimetools@", sha, " (== 0.1.0.9008)"),
+            paste0("FOR-CAST/samecommit@", sha, " (== 0.1.0.9008)"),
+            paste0("FOR-CAST/abbrev@", substr(sha, 1, 8), " (== 0.1.0.9008)"))
+  pkgDT <- Require:::toPkgDTFull(refs)
+  data.table::set(pkgDT, NULL, "Version", "0.1.0.9008")
+  out <- Require:::whichToInstall(pkgDT, install = TRUE, verbose = -2, libPaths = lib)
+  testthat::expect_identical(out$needInstall[match("fireregimetools", out$Package)], "install")
+  testthat::expect_identical(out$needInstall[match("samecommit", out$Package)], "dontInstall")
+  testthat::expect_identical(out$needInstall[match("abbrev", out$Package)], "dontInstall")
+})
+
+# pak reports "X@main: Conflicts with X@<sha>" when both are requested; the
+# explicit commit pin is the user's request and must be the one kept.
+test_that("the pak conflict handler keeps an explicit @sha over a @branch", {
+  sha <- "236a7656995420fc1f864742d4f861ae7ad0e27f"
+  pin <- paste0("FOR-CAST/fireregimetools@", sha)
+  br  <- "FOR-CAST/fireregimetools@main"
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = br, rhs = pin), pin)
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = pin, rhs = br), pin)
+  # unchanged: a GitHub ref beats a plain CRAN name, either side
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = br, rhs = "fireregimetools"), br)
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = "fireregimetools", rhs = br), br)
+  # a `pkg@version` pin of an installed package is not a GitHub ref: the
+  # dependency's Remotes ref wins, so the pin is the one removed
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = br, rhs = "fireregimetools@0.1.0"), br)
+  testthat::expect_identical(Require:::pakConflictKeep(lhs = "fireregimetools@0.1.0", rhs = br), br)
+})
+
+# A snapshot is a closed set with every package pinned, so the pak path must
+# install exactly its refs: following fireSenseUtils' Remotes
+# (FOR-CAST/fireregimetools@main) put a request at the branch beside the
+# snapshot's own fireregimetools pin.
+test_that("a snapshot install on the pak path requests only the pinned refs, not their Remotes", {
+  skip_if_not_installed("pak")
+  shaU <- "187033b0000000000000000000000000000000aa"
+  shaR <- "236a7656995420fc1f864742d4f861ae7ad0e27f"
+  asked <- list()
+  fake_resolve <- function(pkgsForPak, wh, repos, verbose, purge, userPkgs = NULL,
+                           type = getOption("pkgType")) {
+    asked[[length(asked) + 1L]] <<- list(refs = pkgsForPak, wh = wh)
+    deps <- data.frame(ref = "FOR-CAST/fireregimetools@main", type = "imports",
+                       package = "fireregimetools", op = "", version = "")
+    none <- deps[integer(0), , drop = FALSE]
+    d <- data.frame(package = c("fireSenseUtils", "fireregimetools"),
+                    version = c("0.2.3.9110", "0.1.0.9008"),
+                    ref = c(paste0("FOR-CAST/fireSenseUtils@", shaU),
+                            paste0("FOR-CAST/fireregimetools@", shaR)),
+                    type = "github", direct = TRUE, lib_status = "new")
+    d$deps <- I(list(deps, none))
+    if (!isFALSE(wh)) {   # following the Remotes adds the branch row
+      d <- rbind(d, data.frame(package = "fireregimetools", version = "0.1.0.9010",
+                               ref = "FOR-CAST/fireregimetools@main", type = "github",
+                               direct = FALSE, lib_status = "new",
+                               deps = I(list(none))))
+    }
+    d
+  }
+  assign("pakPinnedInstall", TRUE, envir = Require:::pakEnv())
+  assign("pakPinnedClosed", TRUE, envir = Require:::pakEnv())
+  on.exit(suppressWarnings(rm(list = c("pakPinnedInstall", "pakPinnedClosed", "pakDepGraph"),
+                              envir = Require:::pakEnv())))
+  pkgDT <- testthat::with_mocked_bindings(
+    pakDepsResolve = fake_resolve,
+    Require:::pakDepsToPkgDT(c(paste0("FOR-CAST/fireSenseUtils@", shaU),
+                               paste0("FOR-CAST/fireregimetools@", shaR)),
+                             which = c("Imports", "Depends", "LinkingTo"),
+                             libPaths = withr::local_tempdir(), standAlone = TRUE,
+                             verbose = -2, purge = TRUE))
+  testthat::expect_false(any(grepl("@main", unlist(lapply(asked, `[[`, "refs")))))
+  testthat::expect_true(all(vapply(asked, function(a) isFALSE(a$wh), logical(1))),
+                        info = "pak must not expand the pinned refs' dependencies")
+  testthat::expect_setequal(
+    pkgDT$packageFullName,
+    c(paste0("FOR-CAST/fireSenseUtils@", shaU, " (== 0.2.3.9110)"),
+      paste0("FOR-CAST/fireregimetools@", shaR, " (== 0.1.0.9008)")))
+})
+
+test_that("doPkgSnapshot closes the pak resolution unless dependencies are asked for", {
+  snap <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(data.frame(Package = "fireregimetools", packageFullName =
+                                "FOR-CAST/fireregimetools@236a7656995420fc1f864742d4f861ae7ad0e27f",
+                                Version = "0.1.0.9008", GithubRepo = "fireregimetools",
+                                GithubUsername = "FOR-CAST",
+                                GithubSHA1 = "236a7656995420fc1f864742d4f861ae7ad0e27f"), snap)
+  closedSeen <- function(...) {
+    seen <- NULL
+    testthat::with_mocked_bindings(
+      Require = function(...) {
+        seen <<- isTRUE(get0("pakPinnedClosed", envir = Require:::pakEnv(), inherits = FALSE))
+        TRUE
+      },
+      dealWithSnapshotViolations = function(pkgSnapshotObj, ...) {
+        data.table::data.table(Package = "fireregimetools", packageFullName =
+          pkgSnapshotObj$packageFullName)
+      },
+      Require:::doPkgSnapshot(snap, purge = FALSE, libPaths = withr::local_tempdir(),
+                              install_githubArgs = list(), install.packagesArgs = list(),
+                              verbose = -2, returnDetails = FALSE, ...))
+    seen
+  }
+  testthat::expect_true(closedSeen())
+  testthat::expect_true(closedSeen(dependencies = FALSE))
+  testthat::expect_false(closedSeen(dependencies = TRUE))
+  testthat::expect_false(exists("pakPinnedClosed", envir = Require:::pakEnv(), inherits = FALSE))
 })
 
 # ---------------------------------------------------------------------------
@@ -2054,4 +2314,88 @@ test_that("orderRefsByMissingDepEdges puts a deferred dependency before its depe
   testthat::expect_identical(
     ord(c("a", "b"), "dependency ‘zzz’ is not available for package ‘a’"),
     c("a", "b"))
+})
+
+# ---------------------------------------------------------------------------
+# msgPleaseChangeRqdVersionGH: an unsatisfiable `>=` floor on a GitHub ref is
+# usually the wrong *branch*, not too high a floor. The CRAN spelling of the
+# message sends the user the other way -- `FOR-CAST/nrvtools (>= 0.2.11)` drew
+# "Please change required version e.g., nrvtools (>=0.2.9)" while 0.2.11 sat on
+# `development` all along.
+# ---------------------------------------------------------------------------
+test_that("msgPleaseChangeRqdVersionGH names the branch, not just a lower floor", {
+  msg <- Require:::msgPleaseChangeRqdVersionGH(
+    "FOR-CAST/nrvtools (>= 0.2.11)", ineq = ">=", versionSpec = "0.2.11",
+    newVersion = "0.2.9")
+
+  ## the ref, both versions and the constraint are all named
+  testthat::expect_match(msg, "FOR-CAST/nrvtools", fixed = TRUE)
+  testthat::expect_match(msg, "0.2.9", fixed = TRUE)
+  testthat::expect_match(msg, ">= 0.2.11", fixed = TRUE)
+  ## a bare ref resolves to the default branch, and says so rather than
+  ## printing the literal "HEAD"
+  testthat::expect_match(msg, "its default branch", fixed = TRUE)
+  testthat::expect_false(grepl("HEAD", msg, fixed = TRUE))
+  ## the point of the message: another branch is the thing to check first
+  testthat::expect_match(msg, "Another branch may", fixed = TRUE)
+})
+
+test_that("msgPleaseChangeRqdVersionGH keeps .txtPleaseChangeReqdVers greppable", {
+  ## Not cosmetic: setup.R's testWarnsInUsePleaseChange() and
+  ## test-01packages:254 (which uses the GitHub ref
+  ## "PredictiveEcology/fpCompare (>=2.0.0)", so it lands in exactly this
+  ## message) grep warnings for this constant, case-sensitively. Rewording the
+  ## sentence to sit mid-message -- lower-casing its first letter, say -- reads
+  ## identically and silently fails those tests instead.
+  for (ref in c("FOR-CAST/nrvtools (>= 0.2.11)",
+                "FOR-CAST/nrvtools@development (>= 0.2.11)",
+                "PredictiveEcology/fpCompare (>=2.0.0)")) {
+    msg <- Require:::msgPleaseChangeRqdVersionGH(ref, ineq = ">=",
+                                                 versionSpec = "2.0.0",
+                                                 newVersion = "0.2.9")
+    testthat::expect_true(grepl(Require:::.txtPleaseChangeReqdVers, msg, fixed = TRUE),
+                          info = paste("constant must appear verbatim for", ref))
+  }
+})
+
+test_that("msgPleaseChangeRqdVersionGH names an explicit branch", {
+  msg <- Require:::msgPleaseChangeRqdVersionGH(
+    "FOR-CAST/nrvtools@development (>= 0.2.11)", ineq = ">=",
+    versionSpec = "0.2.11", newVersion = "0.2.9")
+
+  testthat::expect_match(msg, "branch 'development'", fixed = TRUE)
+  testthat::expect_false(grepl("its default branch", msg, fixed = TRUE))
+  ## the suggested fallback ref keeps the branch, so it is copy-pasteable
+  testthat::expect_match(msg, "FOR-CAST/nrvtools@development (>=0.2.9)", fixed = TRUE)
+})
+
+test_that("msgPleaseChangeRqdVersionGH carries a non-'>=' inequality through", {
+  msg <- Require:::msgPleaseChangeRqdVersionGH(
+    "PredictiveEcology/SpaDES.core@development (> 3.0.0)", ineq = ">",
+    versionSpec = "3.0.0", newVersion = "2.1.0")
+  testthat::expect_match(msg, "> 3.0.0", fixed = TRUE)
+  testthat::expect_false(grepl(">=", msg, fixed = TRUE))
+})
+
+test_that("msgUnsatisfiedVersion dispatches on the ref, not the package name", {
+  ## the dispatch pakInstallFiltered uses; a regression here silently reverts
+  ## the fix, since both spellings mention the package either way
+  gh <- Require:::msgUnsatisfiedVersion("FOR-CAST/nrvtools (>= 0.2.11)", "nrvtools",
+                                        ineq = ">=", versionSpec = "0.2.11",
+                                        newVersion = "0.2.9")
+  testthat::expect_match(gh, "Another branch may", fixed = TRUE)
+
+  cran <- Require:::msgUnsatisfiedVersion("nrvtools (>= 0.2.11)", "nrvtools",
+                                          ineq = ">=", versionSpec = "0.2.11",
+                                          newVersion = "0.2.9")
+  testthat::expect_false(grepl("Another branch may", cran, fixed = TRUE))
+  testthat::expect_identical(
+    cran, Require:::msgPleaseChangeRqdVersion("nrvtools", ">=", "0.2.9"),
+    info = "a non-GitHub ref must keep the pre-existing CRAN message verbatim")
+
+  ## pkgDT can carry NA here (a row pak added that the user never named)
+  testthat::expect_identical(
+    Require:::msgUnsatisfiedVersion(NA_character_, "nrvtools", ineq = ">=",
+                                    versionSpec = "0.2.11", newVersion = "0.2.9"),
+    cran)
 })

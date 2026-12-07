@@ -91,11 +91,10 @@ the top of the list.}
 R packages in \code{search()} will be appended to \code{packages}
 to allow those to also be identified}
 
-\item{returnFull}{Logical. Primarily useful when \code{reverse = TRUE}.
-If \code{TRUE}, then then all installed packages will be searched.
-If \code{FALSE}, the default, only packages that are currently in
-the \code{search()} path and passed in \code{packages} will be included
-in the possible reverse dependencies.}
+\item{returnFull}{Logical. If \code{TRUE}, the default, each list element holds
+all of that package's dependencies (or, with \code{reverse = TRUE}, all the
+installed packages that depend on it). If \code{FALSE}, it holds only those
+that are themselves in \code{packages}.}
 
 \item{recursive}{Logical. Should dependencies of dependencies be searched,
 recursively. NOTE: Dependencies of suggests will not be recursive. Default
@@ -138,14 +137,11 @@ then \code{which} will be ignored.}
 \item{linkingTo}{Logical. Include packages listed in "LinkingTo". Default
 \code{TRUE}.}
 
-\item{repos}{The remote repository (e.g., a CRAN mirror), passed to either
-\code{install.packages}, \code{install_github} or \code{installVersions}.
-\strong{When \code{options(Require.usePak = TRUE)}:} \code{repos} is added to pak's repository
-list via \code{options(repos)}. However, pak always includes CRAN and Bioconductor as
-built-in defaults regardless of this setting -- \code{repos} can only \emph{add} sources,
-it cannot prevent pak from also searching CRAN. This differs from the default
-(\code{usePak = FALSE}) behaviour where \code{repos} strictly controls which repositories
-are used. Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
+\item{repos}{The remote repository (e.g., a CRAN mirror). \code{repos} is added to
+pak's repository list via \code{options(repos)}. However, pak always includes CRAN
+and Bioconductor as built-in defaults regardless of this setting -- \code{repos}
+can only \emph{add} sources, it cannot prevent pak from also searching CRAN.
+Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
 
 \item{keepVersionNumber}{Logical. If \code{TRUE}, then the package dependencies
 returned will include version number. Default is \code{FALSE}}

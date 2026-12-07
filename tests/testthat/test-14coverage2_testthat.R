@@ -28,11 +28,6 @@ test_that("envs.R environment accessors", {
   Require:::envPkgDepArchiveDetailsInnerCreate()
   a <- Require:::envPkgDepArchiveDetailsInner()
   testthat::expect_true(is.environment(a))
-
-  # envPkgDepDESCFileCreate / envPkgDepDESCFile
-  Require:::envPkgDepDESCFileCreate()
-  df <- Require:::envPkgDepDESCFile()
-  testthat::expect_true(is.environment(df))
 })
 
 # ---------------------------------------------------------------------------
@@ -63,15 +58,12 @@ test_that("extract.R -- filenames argument and edge cases", {
   out5 <- extractPkgName()
   testthat::expect_identical(out5, character())
 
-  # trimVersionNumber with usePak = TRUE: line 120 `ew <- ew | grepl("@", ...)` is hit.
-  # The gsub strips version-number patterns, not branch names, so @branch stays.
+  # trimVersionNumber: the gsub strips version-number patterns, not branch names, so @branch stays.
   # Test that an entry with BOTH @branch AND (>=ver) has the version spec stripped.
-  withr::with_options(list(Require.usePak = TRUE), {
-    res <- trimVersionNumber("PredictiveEcology/reproducible@development (>=1.0.0)")
-    testthat::expect_false(grepl(">=1.0.0", res))  # version stripped
-    # @development may or may not remain depending on gsub pattern; just check no error
-    testthat::expect_true(is.character(res))
-  })
+  res <- trimVersionNumber("PredictiveEcology/reproducible@development (>=1.0.0)")
+  testthat::expect_false(grepl(">=1.0.0", res))  # version stripped
+  # @development may or may not remain depending on gsub pattern; just check no error
+  testthat::expect_true(is.character(res))
 
   # extractPkgGitHub where some entries are NOT github (the !isGH branch)
   mixed <- c("data.table", "PredictiveEcology/reproducible")
@@ -255,7 +247,7 @@ test_that("setup() deprecated emits a deprecation warning", {
 
 test_that("setupOff() with no .Rprofile just messages", {
   td <- tempdir2("setupOffNoRprofile")
-  # Create a minimal .Rproj so rprojroot::find_root doesn't error
+  # a project folder, so findRprojDir() finds td
   writeLines("Version: 1.0\n", file.path(td, "test.Rproj"))
   origDir <- setwd(td)
   on.exit(setwd(origDir), add = TRUE)
@@ -389,27 +381,6 @@ test_that("cacheDir(create = TRUE) creates the directory", {
   })
 })
 
-test_that("removeOldFlatCachePkgs removes flat .tar.gz files", {
-  withr::with_envvar(c("R_REQUIRE_CACHE" = tempdir2("removeOldFlatTest3")), {
-    # Reset the guard flag so the function runs
-    pe <- Require:::pkgEnv()
-    pe[["oldFlatCacheChecked"]] <- NULL
-
-    ## removeOldFlatCachePkgs is a migration helper for the pre-#143 flat
-    ## layout inside Require's bookkeeping dir -- which after the
-    ## cache-helper consolidation is .requirePkgInfoDir(), not the new
-    ## cachePkgDir() (which under usePak = TRUE points at pak's cache).
-    flatDir <- Require:::.requirePkgInfoDir(create = TRUE)
-    fakeFile <- file.path(flatDir, "fakepkg_1.0.0.tar.gz")
-    file.create(fakeFile)
-    testthat::expect_true(file.exists(fakeFile))
-
-    result <- suppressMessages(Require:::removeOldFlatCachePkgs())
-    testthat::expect_null(result)
-    testthat::expect_false(file.exists(fakeFile))
-  })
-})
-
 test_that("pkgsInSearch skips non-package entries on the search path", {
   ## attach() puts non-package environments on the search path: pkgload uses
   ## devtools_shims, and a .Rprofile may attach its own helpers. These used to
@@ -471,4 +442,68 @@ test_that("pakPinnedResolve keeps the graph and drops what the snapshot did not 
   expect_identical(out$Package, c("a", "b"))
   graph <- Require:::pakHardDepGraph(pak_result)
   expect_identical(graph, list(a = "b", b = "c", c = character()))   # Suggests excluded
+})
+
+test_that("setLibPaths(updateRprofile) replaces a block that names a different library", {
+  td <- tempdir2("setLibPathsReplaceRprof")
+  origDir <- setwd(td)
+  origLibs <- .libPaths()
+  on.exit({setwd(origDir); .libPaths(origLibs); unlink(td, recursive = TRUE)}, add = TRUE)
+
+  libA <- file.path(td, "libA")
+  libB <- file.path(td, "libB")
+  ## existing user content must survive
+  writeLines("options(someUserOption = 1)", ".Rprofile")
+
+  suppressMessages(setLibPaths(libA, updateRprofile = TRUE))
+  # same call again: file unchanged
+  before <- readLines(".Rprofile")
+  suppressMessages(setLibPaths(libA, updateRprofile = TRUE))
+  testthat::expect_identical(readLines(".Rprofile"), before)
+
+  # different library: old block replaced, user content kept
+  msgs <- capture_messages(setLibPaths(libB, updateRprofile = TRUE, verbose = 0))
+  testthat::expect_true(any(grepl("replacing", msgs)))
+  ll <- readLines(".Rprofile")
+  testthat::expect_identical(sum(grepl(Require:::setLibPathsStartText, ll)), 1L)
+  testthat::expect_identical(sum(grepl(Require:::setLibPathsEndText, ll)), 1L)
+  libLine <- grep("^\\._libPaths <-", ll, value = TRUE)
+  testthat::expect_true(grepl("libB", libLine))
+  testthat::expect_false(any(grepl("libA", ll)))
+  testthat::expect_true("options(someUserOption = 1)" %in% ll)
+
+  # a change of standAlone alone also counts
+  suppressMessages(setLibPaths(libB, standAlone = FALSE, updateRprofile = TRUE))
+  ll <- readLines(".Rprofile")
+  testthat::expect_identical(sum(grepl(Require:::setLibPathsStartText, ll)), 1L)
+  testthat::expect_true("._standAlone <- FALSE" %in% ll)
+
+  # the Rprofile file given is the one read, not ./.Rprofile
+  other <- file.path(td, "other.Rprofile")
+  suppressMessages(Require:::setLibPathsUpdateRprofile(checkLibPaths(libA), TRUE, other))
+  suppressMessages(Require:::setLibPathsUpdateRprofile(checkLibPaths(libB), TRUE, other))
+  ll <- readLines(other)
+  testthat::expect_identical(sum(grepl(Require:::setLibPathsStartText, ll)), 1L)
+  testthat::expect_false(any(grepl("libA", ll)))
+})
+
+test_that("setupOff() keeps the user's .Rprofile lines intact, each on its own line", {
+  td <- tempdir2("setupOffUserLines")
+  origDir <- setwd(td)
+  origLibs <- .libPaths()
+  on.exit({setwd(origDir); .libPaths(origLibs); unlink(td, recursive = TRUE)}, add = TRUE)
+
+  userLines <- c("options(userOne = 1)", "options(userTwo = 2)")
+  writeLines(userLines, ".Rprofile")
+  suppressMessages(setLibPaths(file.path(td, "libA"), updateRprofile = TRUE))
+  testthat::expect_true(any(grepl(Require:::setLibPathsStartText, readLines(".Rprofile"))))
+
+  suppressMessages(setupOff())
+  testthat::expect_identical(readLines(".Rprofile"), userLines)
+
+  # a file that setLibPaths itself created is removed
+  unlink(".Rprofile")
+  suppressMessages(setLibPaths(file.path(td, "libA"), updateRprofile = TRUE))
+  suppressMessages(setupOff())
+  testthat::expect_false(file.exists(".Rprofile"))
 })

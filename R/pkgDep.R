@@ -1,7 +1,7 @@
 utils::globalVariables(
   c("Additional_repositories", "githubPkgName",
     "localBranch", "localFiles", "localRepo", "installedSha", "localUsername",
-    "newPackageFullName", "..keepNames")
+    "..keepNames")
 )
 
 
@@ -28,11 +28,10 @@ utils::globalVariables(
 #' @param useAllInSearch Logical. If `TRUE`, then all non-core
 #' R packages in `search()` will be appended to `packages`
 #' to allow those to also be identified
-#' @param returnFull Logical. Primarily useful when `reverse = TRUE`.
-#'   If `TRUE`, then then all installed packages will be searched.
-#'   If `FALSE`, the default, only packages that are currently in
-#'   the `search()` path and passed in `packages` will be included
-#'   in the possible reverse dependencies.
+#' @param returnFull Logical. If `TRUE`, the default, each list element holds
+#'   all of that package's dependencies (or, with `reverse = TRUE`, all the
+#'   installed packages that depend on it). If `FALSE`, it holds only those
+#'   that are themselves in `packages`.
 #'
 #' @inheritParams Require
 #' @export
@@ -133,6 +132,7 @@ pkgDepTopoSort <- function(packages,
           sort(used)
         })
       }
+      revDeps
     } else {
       pkgDep(
         packages,
@@ -150,9 +150,8 @@ pkgDepTopoSort <- function(packages,
   bb <- list()
 
   aa <- checkCircular(aa)
-  cc <- lapply(aa, function(x) {
-    character()
-  })
+  # the dependencies that are themselves in the set: what returnFull = FALSE returns
+  cc <- lapply(aa, function(x) intersect(extractPkgName(x), names(aa)))
   dd <- lapply(cc, function(x) {
     0
   })
@@ -278,107 +277,61 @@ DESCRIPTIONFileDeps <-
            keepVersionNumber = TRUE,
            purge = getOption("Require.purge", FALSE),
            keepSeparate = FALSE) {
-    if (is.null(pkgDepEnv())) {
-      envPkgDepCreate()
-    }
-    if (is.null(envPkgDepDESCFile())) {
-      envPkgDepDESCFileCreate()
-    }
-    objName <- if (length(desc_path) == 1) {
-      paste0(
-        desc_path,
-        paste0(collapse = "_", which, "_", keepVersionNumber)
-      )
+    if (is.null(desc_path)) {
+      needed <- NULL
     } else {
-      grepPackage <- "Package *: *"
-      grepVersion <- "Version *: *"
-      suppressWarnings({
-        pkg <-
-          gsub(
-            grepPackage,
-            "",
-            grep(grepPackage, desc_path, value = TRUE)
-          )
-      })
-      suppressWarnings({
-        vers <-
-          gsub(
-            grepVersion,
-            "",
-            grep(grepVersion, desc_path, value = TRUE)
-          )
-      })
-      paste(pkg,
-        vers,
-        sep = "_",
-        paste0(which, "_", keepVersionNumber, collapse = "_")
-      )
-    }
-    if (isTRUE(length(objName) > 1) ||
-      isTRUE(any(!exists(objName, envir = envPkgDepDESCFile()))) ||
-      isTRUE(purge)) {
-      if (is.null(desc_path)) {
-        needed <- NULL
+
+      lines <- if (length(desc_path) == 1) {
+        # linesAll <- lapply(desc_path, read.dcf)
+        try(readLines(desc_path), silent = TRUE)
       } else {
-
-        lines <- if (length(desc_path) == 1) {
-          # linesAll <- lapply(desc_path, read.dcf)
-          try(readLines(desc_path), silent = TRUE)
-        } else {
-          lines <- desc_path
-        }
-        if (is(lines, "try-error")) {
-          stop("Cannot read the file: ", desc_path)
-        }
-        Sys.setlocale(locale = "C") # required to deal with non English characters in Author names
-        on.exit(Sys.setlocale(locale = ""))
-        sl <- list()
-        sl[["Depends"]] <- grep("^Depends: *", lines) # nolint
-        sl[["Suggests"]] <- grep("^Suggests: *", lines) # nolint
-        sl[["Imports"]] <- grep("^Imports: *", lines) # nolint
-        sl[["Linkingto"]] <- grep("^LinkingTo: *", lines) # nolint
-        sl[["Remotes"]] <- grep("^Remotes: *", lines) # nolint
-        sl[["colon"]] <- grep(": *", lines) # nolint
-        # sl[["Additional_repositories"]] <- grep("^Additional_repositories: *", lines) # nolint
-
-        which <-
-          paste0(toupper(substr(which, 1, 1)), substr(which, 2, 1e4))
-        which <- unique(which)
-        whichLower <- tolower(which)
-        needed <-
-          Map(#whLower = whichLower,
-              # wh = which, function(whLower, wh) {
-                wh = which, function(wh) {
-            if (length(sl[[wh]])) {
-              whEnd <- which(sl[["colon"]] %in% sl[[wh]]) + 1
-              whEnd <- if (length(sl[["colon"]]) < whEnd) {
-                length(lines)
-              } else {
-                (sl[["colon"]][whEnd] - 1)
-              }
-              allLines <- sl[[wh]]:whEnd # nolint
-              needs <- paste(lines[allLines], collapse = "")
-              needs <- gsub(paste0(wh, ": *"), "", needs)
-              needs <- strsplit(needs, split = ", *")
-              needs <-
-                gsub(" *$", "", needs[[1]]) # remove trailing spaces
-              if (isFALSE(keepVersionNumber)) {
-                needs <- trimVersionNumber(needs)
-              }
-              needs
-            }
-          })
-        if (length(objName) == 1) {
-          assign(objName, needed, envir = envPkgDepDESCFile())
-        }
+        lines <- desc_path
       }
-    } else {
+      if (is(lines, "try-error")) {
+        stop("Cannot read the file: ", desc_path)
+      }
+      Sys.setlocale(locale = "C") # required to deal with non English characters in Author names
+      on.exit(Sys.setlocale(locale = ""))
+      sl <- list()
+      sl[["Depends"]] <- grep("^Depends: *", lines) # nolint
+      sl[["Suggests"]] <- grep("^Suggests: *", lines) # nolint
+      sl[["Imports"]] <- grep("^Imports: *", lines) # nolint
+      sl[["Linkingto"]] <- grep("^LinkingTo: *", lines) # nolint
+      sl[["Remotes"]] <- grep("^Remotes: *", lines) # nolint
+      sl[["colon"]] <- grep(": *", lines) # nolint
+      # sl[["Additional_repositories"]] <- grep("^Additional_repositories: *", lines) # nolint
+
+      which <-
+        paste0(toupper(substr(which, 1, 1)), substr(which, 2, 1e4))
+      which <- unique(which)
+      whichLower <- tolower(which)
       needed <-
-        get(objName, envir = envPkgDepDESCFile())
+        Map(#whLower = whichLower,
+            # wh = which, function(whLower, wh) {
+              wh = which, function(wh) {
+          if (length(sl[[wh]])) {
+            whEnd <- which(sl[["colon"]] %in% sl[[wh]]) + 1
+            whEnd <- if (length(sl[["colon"]]) < whEnd) {
+              length(lines)
+            } else {
+              (sl[["colon"]][whEnd] - 1)
+            }
+            allLines <- sl[[wh]]:whEnd # nolint
+            needs <- paste(lines[allLines], collapse = "")
+            needs <- gsub(paste0(wh, ": *"), "", needs)
+            needs <- strsplit(needs, split = ", *")
+            needs <-
+              gsub(" *$", "", needs[[1]]) # remove trailing spaces
+            if (isFALSE(keepVersionNumber)) {
+              needs <- trimVersionNumber(needs)
+            }
+            needs
+          }
+        })
     }
     if (!keepSeparate) {
       needed <- unname(unlist(needed))
-      needed <- grep("^R[\\( ]", needed, value = TRUE, invert = TRUE)
+      needed <- grep(.grepR, needed, value = TRUE, invert = TRUE)
     }
     needed
   }
@@ -589,12 +542,6 @@ whichToDILES <- function(which) {
     "utils"
   )
 
-DESCRIPTIONFileDepsV <-
-  Vectorize(DESCRIPTIONFileDeps,
-    vectorize.args = "desc_path",
-    SIMPLIFY = FALSE
-  )
-
 #' Package dependencies when one or more packages removed
 #'
 #' This is primarily for package developers. It allows the testing of what the
@@ -624,7 +571,8 @@ pkgDepIfDepRemoved <-
            depsRemoved = character(),
            verbose = getOption()) {
     if (length(pkg)) {
-      p2 <- pkgDep2(pkg, recursive = TRUE)
+      # pkgDep2 gives a list per package in `pkg`; one level in are its direct dependencies
+      p2 <- unlist(unname(pkgDep2(pkg, recursive = TRUE)), recursive = FALSE)
       p2 <-
         Map(p = p2, nam = names(p2), function(p, nam) {
           setdiff(p, nam)
@@ -656,10 +604,10 @@ pkgDepIfDepRemoved <-
             p4 <- p2
             p4[top] <- NULL
             setdiff(
+              extractPkgName(c(top, btr)),
               extractPkgName(unique(c(
                 names(p4), unname(unlist(p4))
-              ))),
-              extractPkgName(c(top, btr))
+              )))
             )
           }
         )
@@ -796,9 +744,7 @@ defaultCacheAgeForPurge <- 3600
 #' distinct from the package binary tarball cache.
 #'
 #' With `packages = TRUE`, the package binary cache is also cleared by
-#' calling [cacheClearPackages()] -- which under `usePak = TRUE` (the
-#' default) delegates to `pak::cache_clean()`, and under the legacy path
-#' walks Require's bookkeeping dir directly.
+#' calling [cacheClearPackages()], which delegates to `pak::cache_clean()`.
 #'
 #' `purgeCache()` is a deprecated alias.
 #'
@@ -868,9 +814,6 @@ dealWithCache <- function(purge = TRUE,
   if (is.null(envPkgDepDeps()))
     envPkgDepDepsCreate()
 
-  if (is.null(envPkgDepDESCFile()))
-    envPkgDepDESCFileCreate()
-
   if (is.null(envPkgDepArchiveDetailsInner()))
     envPkgDepArchiveDetailsInnerCreate()
 
@@ -889,7 +832,6 @@ purgePkgDep <- function(purge) {
     envPkgDepCreate()
     envPkgDepGitHubSHACreate()
     envPkgDepDepsCreate()
-    envPkgDepDESCFileCreate()
     envPkgDepArchiveDetailsInnerCreate()
   }
   purge
@@ -902,13 +844,8 @@ purgePkgDep <- function(purge) {
 #'    or @sha or @tag
 #' @return The git repository with @HEAD if it had @master, @main or no @.
 masterMainToHead <- function(gitRepo) {
-  masterOrMain <- "@(master|main) *"
-  areMasterOrMain <- grepl(masterOrMain, gitRepo)
-  if (any(areMasterOrMain)) {
-    masterOrMainNoSpace <- "@(master|main)"
-    gitRepo[areMasterOrMain] <-
-      gsub(paste0("(", masterOrMainNoSpace, ")"), "@HEAD", gitRepo[areMasterOrMain])
-  }
+  ## the whole branch only: not `@maintenance` or `@main/x`
+  gitRepo <- sub("@(master|main)( |\\(|$)", "@HEAD\\2", gitRepo)
 
   noAt <- !grepl("@", gitRepo)
   if (any(noAt)) {
@@ -986,7 +923,7 @@ pkgDepTopoSortMemoise <- function(...) {
     }
     ret <- NULL
     ss <- match.call(definition = fn)
-    pkg <- eval(ss$pkg, envir = parent.frame())
+    pkg <- eval(ss$packages, envir = parent.frame())
     hash <-
       sum(as.integer(serialize(
         object = pkg, ascii = TRUE, NULL
@@ -1007,10 +944,10 @@ pkgDepTopoSortMemoise <- function(...) {
       inputs <- data.table::copy(dots)
       ret <- fn(...)
       pe[[fnName]][[hash]] <-
-        list(pe[[fnName]][[hash]], list(input = inputs, output = ret))
+        c(pe[[fnName]][[hash]], list(list(input = inputs, output = ret)))
     }
   } else {
-    ret <- fn(...)
+    ret <- pkgDepTopoSort(...)
   }
 
   return(ret)
@@ -1029,10 +966,6 @@ isAre <- function(l, v) {
   singularPlural(c("is", "are"), l, v)
 }
 
-hasHave <- function(l, v) {
-  singularPlural(c("has", "have"), l, v)
-}
-
 singularPlural <- function(singPlur, l, v) {
   ## `v` is a count, `l` an object whose length is the count. When both are
   ## supplied `v` wins, as it always has -- its assignment came second.
@@ -1040,52 +973,11 @@ singularPlural <- function(singPlur, l, v) {
 }
 
 
-prependSelf <- function(deps, includeSelf) {
-  if (isTRUE(includeSelf)) {
-    deps <- Map(pkgDepDT = deps, nam = names(deps), function(pkgDepDT, nam) {
-      depsInner <- pkgDepDT
-      alreadyHasSelf <- identical(extractPkgName(pkgDepDT$packageFullName[1]), extractPkgName(nam))
-      # alreadyHasSelf <- startsWith(pkgDepDT[1], trimVersionNumber(nam))
-      if (!isTRUE(alreadyHasSelf)) {
-        depsInner <- rbindlist(list(toPkgDepDT(nam), pkgDepDT), fill = TRUE, use.names = TRUE)
-      }
-
-      return(depsInner)
-    })
-  }
-  deps
-}
-
-getAvailablePackagesIfNeeded <-
-  function(packages, repos, purge, verbose, type) {
-    if (is.data.table(packages)) {
-      pkgDT <- packages
-    } else {
-      pkgDT <- parseGitHub(packages)
-    }
-    isCRAN <- pkgDT[["repoLocation"]] %in% "CRAN"
-
-    if (any(isCRAN %in% TRUE)) {
-      ap <-
-        available.packagesCached(
-          repos = repos,
-          purge = purge,
-          verbose = verbose,
-          type = type
-        )
-    } else {
-      ap <- NULL
-    }
-    ap
-  }
-
 #' Clear cached package tarballs
 #'
 #' Removes downloaded package archives from the cache that [cachePkgDir()]
-#' returns. With `usePak = TRUE` (the default) this delegates to
-#' `pak::cache_clean()` (no `packages` arg) or
-#' `pak::cache_delete(package = ...)` (selective). With `usePak = FALSE`
-#' it walks Require's legacy bookkeeping dir and unlinks tarballs there.
+#' returns. This delegates to `pak::cache_clean()` (no `packages` arg) or
+#' `pak::cache_delete(package = ...)` (selective).
 #'
 #' Require's own bookkeeping (SHA DB, mirrors.csv, available.packages
 #' snapshots) is preserved by this function; use [cachePurge()] to clear
@@ -1095,21 +987,19 @@ getAvailablePackagesIfNeeded <-
 #'
 #' @section Migration note:
 #'
-#' The `Rversion` parameter is honoured only on the legacy path -- pak's
+#' The `Rversion` parameter is ignored -- pak's
 #' cache is not partitioned by R version the way Require's cache was, so
 #' `pak::cache_clean()`/`pak::cache_delete()` operate on the whole cache
 #' regardless of `Rversion`. The function emits a verbose note when
-#' `Rversion != versionMajorMinor()` under `usePak = TRUE`.
+#' `Rversion != versionMajorMinor()`.
 #'
 #' @param packages Either missing or a character vector of package names
 #'   (currently cannot specify version number) to remove from the cache.
 #' @param ask Logical. If `TRUE`, asks the user to confirm before deleting.
 #' @param Rversion An R version (major.minor, e.g., `"4.2"`). Defaults to
-#'   the current R version. **Ignored under `usePak = TRUE`** -- see
-#'   "Migration note".
-#' @param clearCranCache Logical. If `TRUE`, also clears the local
-#'   `crancache` cache, which is only relevant if
-#'   `options(Require.useCranCache = TRUE)`.
+#'   the current R version. **Ignored** -- see "Migration note".
+#' @param clearCranCache Ignored. It cleared the local `crancache` cache on
+#'   the non-pak path, which has been removed.
 #' @export
 #' @inheritParams Require
 #' @return Called for their side effect of deleting cached package files; return `NULL`
@@ -1120,136 +1010,56 @@ cacheClearPackages <- function(packages,
                                      Rversion = versionMajorMinor(),
                                      clearCranCache = FALSE,
                                      verbose = getOption("Require.verbose")) {
-  ## In pak mode the package tarballs live in pak's cache, not in
-  ## Require's bookkeeping dir. Delegate to pak's native API so the
-  ## right files actually get removed.
-  if (isTRUE(getOption("Require.usePak", TRUE)) &&
-      requireNamespace("pak", quietly = TRUE)) {
-    if (!identical(Rversion, versionMajorMinor())) {
-      messageVerbose(
-        "cacheClearPackages: `Rversion` arg ignored under usePak = TRUE -- ",
-        "pak's cache is not partitioned by R version the way Require's ",
-        "legacy cache was; pak::cache_delete() / pak::cache_clean() ",
-        "operate on the full cache.",
-        verbose = verbose, verboseLevel = 1
-      )
-    }
-    proceed <- TRUE
-    if (isTRUE(ask)) {
-      message(if (missing(packages))
-                "Are you sure you would like to remove ALL packages from pak's cache?"
-              else
-                paste0("Are you sure you would like to remove\n",
-                       paste(packages, collapse = ", "),
-                       "\nfrom pak's cache?"))
-      askResult <- readline("(n or anything else for yes) ")
-      if (startsWith(tolower(askResult), "n")) proceed <- FALSE
-    }
-    if (isTRUE(proceed)) {
-      if (missing(packages)) {
-        messageVerbose("Clearing entire pak download cache via pak::cache_clean()",
-                       verbose = verbose, verboseLevel = 1)
-        tryCatch(pak::cache_clean(),
-                 error = function(e) {
-                   warning("pak::cache_clean() failed: ", conditionMessage(e),
-                           call. = FALSE)
-                 })
-      } else {
-        messageVerbose("Removing from pak download cache: ",
-                       paste(packages, collapse = ", "),
-                       verbose = verbose, verboseLevel = 1)
-        tryCatch(pak::cache_delete(package = packages),
-                 error = function(e) {
-                   warning("pak::cache_delete() failed: ", conditionMessage(e),
-                           call. = FALSE)
-                 })
-      }
-      ## Also drop Require's own SHA DB so HEAD-pin resolution
-      ## reflects the fresh state (mirrors the legacy branch's behavior).
-      SHAfile1 <- getSHAFromGitHubDBFilename()
-      if (length(SHAfile1) && nzchar(SHAfile1) && isTRUE(file.exists(SHAfile1)))
-        unlink(SHAfile1)
-    } else {
-      message("Aborting")
-    }
-    return(invisible(NULL))
-  }
-
-  ## Legacy non-pak path: walk Require's bookkeeping dir directly.
-  out <- .requirePkgInfoDir(create = FALSE)
+  ## The package tarballs live in pak's cache, not in Require's
+  ## bookkeeping dir. Delegate to pak's native API.
   if (!identical(Rversion, versionMajorMinor())) {
-    out <- file.path(dirname(out), Rversion)
-  }
-  if (getOption("Require.useCranCache")) {
-    crancache <- crancacheFolder()
-    toDelete <- dir(crancache, recursive = TRUE, full.names = TRUE)
-    if (length(toDelete) && isFALSE(clearCranCache)) {
-      messageVerbose(blue(
-        "crancache is being used because options(Require.useCranCache = TRUE); ",
-        "however, clearCranCache is FALSE. This means that packages from ",
-        "crancache will continue to re-populate the Require Cache. ",
-        "To remove all local packages, set clearCranCache in this  function to TRUE."
-      ))
-    }
-    if (isTRUE(clearCranCache)) {
-      if (!missing(packages)) {
-        pkgNamesInFiles <- extractPkgName(filenames = basename(toDelete))
-        present <- pkgNamesInFiles %in% packages
-        toDelete <- toDelete[present]
-      }
-      if (length(toDelete)) {
-        unlink(toDelete)
-      }
-    }
+    messageVerbose(
+      "cacheClearPackages: `Rversion` arg ignored -- ",
+      "pak's cache is not partitioned by R version the way Require's ",
+      "legacy cache was; pak::cache_delete() / pak::cache_clean() ",
+      "operate on the full cache.",
+      verbose = verbose, verboseLevel = 1
+    )
   }
   proceed <- TRUE
-  # Scan flat dir AND repos-specific subdirs, excluding metadata (.rds) files
-  indivFiles <- dir(out, full.names = TRUE, recursive = TRUE)
-  isFile <- !dir.exists(indivFiles)
-  indivFiles <- indivFiles[isFile & !grepl("\\.rds$", indivFiles)]
-  if (missing(packages)) {
-    toDelete <-
-      indivFiles # don't delete whole dir because has available.packages too; not to delete
-    forMess <-
-      paste0("all ", length(indivFiles), " cached packages in ", out)
-  } else {
-    if (length(indivFiles)) {
-      pkgNamesInFiles <- extractPkgName(filenames = basename(indivFiles))
-      # toDelete <- indivFiles[pkgNamesInFiles %in% packages]
-      toDelete <- unlist(grepV(packages, indivFiles, value = TRUE))
-      forMess <- paste(sort(basename(toDelete)), collapse = ",\n")
-    } else {
-      toDelete <- character()
-    }
+  if (isTRUE(ask)) {
+    message(if (missing(packages))
+              "Are you sure you would like to remove ALL packages from pak's cache?"
+            else
+              paste0("Are you sure you would like to remove\n",
+                     paste(packages, collapse = ", "),
+                     "\nfrom pak's cache?"))
+    askResult <- readline("(n or anything else for yes) ")
+    if (startsWith(tolower(askResult), "n")) proceed <- FALSE
   }
-  if (length(toDelete)) {
-    if (isTRUE(ask)) {
-      message("Are you sure you would like to remove\n", forMess, "\n?")
-      askResult <- readline("(n or anything else for yes) ")
-      if (startsWith(tolower(askResult), "n")) {
-        proceed <- FALSE
-      }
-    }
-
-    if (isTRUE(proceed)) {
-      messageVerbose("Clearing: \n",
-                     forMess,
-                     verbose = verbose,
-                     verboseLevel = 1
-      )
-      unlink(toDelete, recursive = TRUE)
-
-      # This purges all the pkgDep stuff
-      SHAfile1 <- getSHAFromGitHubDBFilename()
-      if (isTRUE(file.exists(SHAfile1))) # can be character() ifgetOptionRPackageCache is NULL/FALSE
-        unlink(SHAfile1)
-
+  if (isTRUE(proceed)) {
+    if (missing(packages)) {
+      messageVerbose("Clearing entire pak download cache via pak::cache_clean()",
+                     verbose = verbose, verboseLevel = 1)
+      tryCatch(pak::cache_clean(),
+               error = function(e) {
+                 warning("pak::cache_clean() failed: ", conditionMessage(e),
+                         call. = FALSE)
+               })
     } else {
-      message("Aborting")
+      messageVerbose("Removing from pak download cache: ",
+                     paste(packages, collapse = ", "),
+                     verbose = verbose, verboseLevel = 1)
+      tryCatch(pak::cache_delete(package = packages),
+               error = function(e) {
+                 warning("pak::cache_delete() failed: ", conditionMessage(e),
+                         call. = FALSE)
+               })
     }
+    ## Also drop Require's own SHA DB so HEAD-pin resolution
+    ## reflects the fresh state.
+    SHAfile1 <- getSHAFromGitHubDBFilename()
+    if (length(SHAfile1) && nzchar(SHAfile1) && isTRUE(file.exists(SHAfile1)))
+      unlink(SHAfile1)
   } else {
-    messageVerbose("Nothing to clear in Cache", verbose = verbose, verboseLevel = 1)
+    message("Aborting")
   }
+  invisible(NULL)
 }
 
 
@@ -1315,46 +1125,6 @@ depsImpsSugsLinksToWhich <- function(depends, imports, suggests, linkingTo, whic
 }
 
 
-installedVersionOKPrecise <- function(pkgDT, libPaths) {
-  # pkgload steals system.file but fails under some conditions, not sure what...
-  withCallingHandlers(
-    pkgDT[, localFiles := base::system.file("DESCRIPTION", package = Package), by = "Package"],
-    warning = function(w) {
-      if (isTRUE(any(grepl("cannot open compressed file", w$message))))
-        invokeRestart("muffleWarning")
-    })
-  fe <- nzchar(pkgDT$localFiles)
-  if (any(fe)) {
-    pkgDT[fe, localRepo := DESCRIPTIONFileOtherV(localFiles, "RemoteRepo")]
-    pkgDT[fe, localUsername := DESCRIPTIONFileOtherV(localFiles, "RemoteUsername")]
-    pkgDT[fe, localBranch := DESCRIPTIONFileOtherV(localFiles, "RemoteRef")]
-    pkgDT[fe, installedSha := DESCRIPTIONFileOtherV(localFiles, "RemoteSha")]
-  }
-  if (any(!fe)) {
-    pkgDT[!fe, localRepo := NA]
-    pkgDT[!fe, localUsername := NA]
-    pkgDT[!fe, localBranch := NA]
-    pkgDT[!fe, installedSha := NA]
-  }
-
-  pkgDT <- installedVers(pkgDT, libPaths = libPaths)
-
-  if (isTRUE(any(pkgDT$installed %in% TRUE))) {
-    brOrSha <- pkgDT$Branch == pkgDT$localBranch |
-      pkgDT$Branch == pkgDT$installedSha
-
-    installedNotOK <- pkgDT$Account != pkgDT$localUsername |
-      pkgDT$Repo != pkgDT$localRepo |
-      brOrSha %in% FALSE
-
-  } else {
-    installedNotOK <- NA
-  }
-  set(pkgDT, NULL, "installedVersionOK", installedNotOK %in% FALSE)
-  pkgDT
-}
-
-
 toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
   if (missing(pkg))
     pkg <- packageFullName
@@ -1384,19 +1154,6 @@ toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
       set(pkgDepDT, whHasVersion, "inequality",
           extractInequality(pkgDepDT$packageFullName[whHasVersion]))
       set(pkgDepDT, NULL, "github", extractPkgGitHub(pkgDepDT$packageFullName))
-      if (any(pkgDepDT$isGitPkg == TRUE &
-              !is.na(pkgDepDT[["versionSpec"]]))) {
-        pkgDepDT[isGitPkg == TRUE & !is.na(versionSpec), newPackageFullName :=
-                   ifelse(
-                     is.na(extractVersionNumber(packageFullName)),
-                     paste0(packageFullName, " (", inequality, versionSpec, ")"),
-                     NA
-                   )]
-        whGitNeedVersion <- !is.na(pkgDepDT$newPackageFullName)
-        if (any(whGitNeedVersion)) {
-          pkgDepDT[whGitNeedVersion == TRUE, packageFullName := newPackageFullName]
-        }
-      }
     }
     dup <- duplicated(pkgDepDT, by = c("Package", "versionSpec"))
     pkgDepDT <- pkgDepDT[dup == FALSE]
@@ -1418,152 +1175,6 @@ toPkgDepDT <- function(packageFullName, neededFromDESCRIPTION, pkg, verbose) {
 }
 
 
-getAvailablePackagesCheckAdditRepos <- function(pkgDepDTList2, pkgDepDT, repos, verbose, type, ap = NULL) {
-  #
-  anyNewAdditionalRepositories <-
-    unlist(lapply(pkgDepDTList2, function(dt)
-      if (is.null(dt$Additional_repositories)) NULL else unique(dt$Additional_repositories)))
-  if (!is.null(anyNewAdditionalRepositories) || is.null(ap)) {
-
-
-    isDT <- vapply(pkgDepDTList2, is.data.table, FUN.VALUE = logical(1))
-    if (any(isDT)) {
-      if (any(!isDT))
-        pkgDepDTList2 <- pkgDepDTList2[isDT]
-      if (missing(pkgDepDT))
-        pkgDepDT <- rbindlist(pkgDepDTList2, fill = TRUE, use.names = TRUE)
-      additionalRepos <- lapply(pkgDepDTList2, function(DT)
-        if (!is.null(DT$Additional_repositories)) unique(DT$Additional_repositories) else NULL)
-      uniqueAdditionalRepos <- vapply(additionalRepos, function(ar) paste(sort(ar), collapse = "__"), FUN.VALUE = character(1))
-      uniques <- as.integer(factor(paste0(seq(uniqueAdditionalRepos), uniqueAdditionalRepos)))
-      hasAdditionalRepos <- vapply(additionalRepos, function(ar) NROW(ar) > 0, FUN.VALUE = logical(1))
-      if (sum(hasAdditionalRepos)) {
-        ap <- lapply(uniques, function(un) {
-          DT <- rbindlist(pkgDepDTList2[un], fill = TRUE, use.names = TRUE)
-          repos <- c(repos, na.omit(unique(DT$Additional_repositories)))
-          needPurge <- FALSE
-          for (i in 1:2) {
-            ap <-
-              getAvailablePackagesIfNeeded(DT, repos, purge = needPurge, verbose, type)
-            if (!is.null(ap)) {
-              repo1 <- noHttp(repos)
-              haveRepos <- unlist(lapply(repo1, function(re) any(startsWith(noHttp(unique(ap$Repository)), re))))
-              needPurge <- !all(haveRepos)
-            }
-            if (needPurge %in% FALSE)
-              break
-          }
-          ap
-        })
-        ap <- unique(rbindlist(ap, use.names = TRUE, fill = TRUE))
-      } else {
-        if (is.null(ap))
-          ap <-
-            getAvailablePackagesIfNeeded(pkgDepDT, repos, purge = FALSE, verbose, type)
-      }
-    }
-  }
-  ap
-}
-
-
-
-getArchiveDetailsInnerMemoise <- function(...) {
-  if (getOption("Require.useMemoise", TRUE)) {
-    dots <- list(...)
-    if (is.null(envPkgDepArchiveDetailsInner())) {
-      envPkgDepArchiveDetailsInnerCreate()
-    }
-    ret <- NULL
-    ss <- match.call(definition = getArchiveDetailsInner)
-    Package <- eval(ss$Package, envir = parent.frame())
-    if (!exists(Package, envir = envPkgDepArchiveDetailsInner(), inherits = FALSE)) {
-      assign(Package, list(), envir = envPkgDepArchiveDetailsInner())
-      # envPkgDepArchiveDetailsInner()[[Package]] <- list()
-    } else {
-      if (length(envPkgDepArchiveDetailsInner()[[Package]]) > 0) {
-        # This is trigger
-        prevInOuts <- envPkgDepArchiveDetailsInner()[[Package]][[2]]
-        whIdent <- identical(prevInOuts$input, dots[[2]])
-        if (any(whIdent)) {
-          ret <- prevInOuts$output
-        }
-      }
-
-    }
-    if (is.null(ret)) {
-      # inputs <- dots[[2]]
-      inputs <- data.table::copy(dots[[2]])  # just take ava argument -- it has everything that is relevant
-      ret <- getArchiveDetailsInner(...)
-      assign(Package,
-             list(envPkgDepArchiveDetailsInner()[[Package]], list(input = inputs, output = ret)),
-             envir = envPkgDepArchiveDetailsInner())
-      # envPkgDepArchiveDetailsInner()[[Package]] <-
-      #   list(envPkgDepArchiveDetailsInner()[[Package]], list(input = inputs, output = ret))
-    }
-  } else {
-    ret <- getArchiveDetailsInner(...)
-  }
-
-  return(ret)
-}
-
-noHttp <- function(url) {
-  gsub("^http.*://", "", url)
-}
-
-
-getVersionOptionPkgEnv <- function(psnNoVersion, verNum, inequ) {
-  pat <- paste0(psnNoVersion)
-  pat <- gsub("[[:punct:]]| ", "_", pat)
-  nams <- names(as.list(envPkgDepDeps()))
-  if (!is.null(nams)) {
-    versions <- Map(pa = pat, ver = verNum, ineq = inequ, #MoreArgs = list(nam = nams),
-                function(pa, ver, ineq) {
-                  sw <- startsWith(prefix = pa, nams)
-                  if (any(sw)) {
-                    # if (all(sw %in% FALSE))
-                    #   sw <- grep(pa, nams)
-                    nams <- nams[sw]
-                    # nams <- nams[have]
-
-                    poss <- get0(nams, envir = envPkgDepDeps())
-                    versions <- extractVersionNumber(names(poss))
-                    # have <- ls(envPkgDepDeps(), pattern = pat) # TOO SLOW APPARENTLY
-                    # versions <- gsub(paste0("^", pa, "\\_\\_*([[:alnum:]]{40})|[(.+)\\_\\_+].+$"), "\\1", nams)
-                    if (!is.null(ineq)) {
-                      if (!is.na(ineq)) {
-                        if (length(versions) > 0) {
-                          okVers <- compareVersion2(gsub("_", "\\.", versions),
-                                                    versionSpec = ver, inequality = ineq)
-                          if (any(!okVers)) {
-                            versions[!okVers] <- ""
-                          }
-                        }
-                      }
-                    }
-                    noSavedOption <- nchar(versions) == 0
-                    if (!is.null(ver))
-                      if (any(noSavedOption))
-                        versions[noSavedOption] <- verNum[noSavedOption]
-                    if (length(versions) > 1)
-                      versions <- tail(versions, 1)
-                    versions
-                  } else {
-                    NULL
-                  }
-                })
-  } else {
-    versions <- NULL
-  }
-
-  versions
-
-}
-
-
-
-
 #' @description
 #' `pkgDep2` is a convenience wrapper of `pkgDep` that "goes one level in",
 #' i.e., the first order dependencies, and runs the `pkgDep` on those.
@@ -1583,7 +1194,8 @@ pkgDep2 <- function(...) {
   forms <- formals(pkgDep)
   if (is.null(dots$simplify)) dots$simplify <- forms$simplify
   # dots$simplify <- FALSE
-  deps <- do.call(pkgDep, dots)
+  # one level in is the direct dependencies, without the package itself
+  deps <- do.call(pkgDep, modifyList(dots, list(includeSelf = FALSE)))
   dots[[1]] <- NULL
   dots$recursive <- TRUE
   if (isTRUE(dots$simplify %in% FALSE)) {

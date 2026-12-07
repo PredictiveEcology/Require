@@ -13,17 +13,17 @@ in favour of \code{cachePkgDir()}.
 \description{
 \strong{Deprecated.} Use \code{\link[=cachePkgDir]{cachePkgDir()}} instead -- it is now the single
 getter for the package-tarball cache and wraps
-\code{pak::cache_summary()$cachepath} under \code{usePak = TRUE} (the default).
+\code{pak::cache_summary()$cachepath}.
 
 This function is kept for one release cycle as a functional shim. It
 still resolves a user-supplied path from \code{options("Require.cachePkgDir")}
 or the \code{R_REQUIRE_PKG_CACHE} environment variable when set, but those
-two knobs are themselves deprecated and ignored under \code{usePak = TRUE}.
+two knobs are themselves deprecated and ignored by installs.
 To redirect pak's package cache to a shared location, set
 \code{R_USER_CACHE_DIR} in \code{.Renviron} (pak's standard env var). See
 \code{\link[=cacheDir]{cacheDir()}} for the full migration table.
 
-Resolution order (legacy path):
+Resolution order:
 \enumerate{
 \item If \code{R_REQUIRE_PKG_CACHE} is set, return it.
 \item Else if \code{options("Require.cachePkgDir")} is character, return it.

@@ -110,7 +110,7 @@ Require("reproducible (==1.2.10)") # which was the version on that date
 * can use hierarchical library paths
 * can take snapshots, keeping version information for reinstallation on another machine/system. See below and `?pkgSnapshot`
 * can use both binary or source installs; yet overrides a user request where this is likely inappropriate, e.g., `Rcpp` often fails when installed on Linux from a binary package manager. Spatial packages are similar. 
-* uses a local cache of packages (defaults outside the project, but inside the user's home) so multiple projects can install packages quickly without re-downloading from the cloud repositories (see `RequireOptions()$Require.cachePkgDir`)
+* uses a local cache of packages (defaults outside the project, but inside the user's home) so multiple projects can install packages quickly without re-downloading from the cloud repositories (this is pak's package cache; see `?cachePkgDir`)
 * puts all package installing into a compact form, so it can be placed within the project source code, enhancing reproducibility and transparency
 * If using the function `Require::Require`, runs `require` on every package, in order, as supplied to `packages` argument
 
@@ -125,8 +125,8 @@ See updates from latest [CRAN](https://cran.r-project.org/package=Require) and [
 
 ### Current release
 
-[![R build status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=master)](https://github.com/PredictiveEcology/Require/actions)
-[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/master/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
+[![R build status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
+[![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from CRAN:**
 
@@ -160,7 +160,7 @@ install.packages("Require", repose = "https://predictiveecology.r-universe.dev")
 
 ## Basic usage
 
-`Require` is a wrapper around functions `utils::install packages` and one of the main function to load packages, `base::require`. Like `install.packages`, it is vectorized on package names.
+`Require` is a wrapper around `pak`, which installs packages, and `base::require`, which loads them. Like `install.packages`, it is vectorized on package names.
 
 ```r
 if (!require("Require")) {install.packages("Require")} # sadly, Require can't install itself
@@ -253,7 +253,7 @@ The argument `packageVersionFile` can also be `TRUE` if the default filename is 
 
 ### Using local package cache
 
-When installing on many machines on a network, having a local cache can speed up installations. By default, this is activated, with a message upon package load as to where the cache folder is. Setting `options("Require.cachePkgDir" = "somePath")` will move it to that location; or setting  `options("Require.cachePkgDir" = NULL)` will turn caching off. By default, binaries will be saved on Windows. Also by default, binaries will be *built* on the fly on *nix systems and this binary will be cached for even faster installs later.
+`Require` installs through `pak`, so it uses pak's package cache. `cachePkgDir()` returns its location. To move it, set the `R_USER_CACHE_DIR` environment variable before R starts. `pak::cache_clean()` empties it.
 
 ### Keeping up to date
 
@@ -267,7 +267,7 @@ Require("reproducible", update = TRUE) # will update reproducible and all depend
 # Conclusion
 
 `Require` package offers a simple package focused around a single function that is "rerun-tolerant", i.e., it will take sufficiently little time to execute that it can be left in your script so it is run every time, even for ongoing work.
-The package has two dependencies (`data.table` and `sys`) and so can be used to install packages without interfering with itself.
+It depends on `data.table` and `pak` (plus `callr` and `processx`, which `pak` uses).
 
 ## Contributions
 

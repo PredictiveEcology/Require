@@ -1,5 +1,5 @@
 ## linkTestSupportInto(): put the packages testthat needs -- curl, httr, waldo
-## and their dependency closure -- into `destLib` as symlinks, from wherever
+## and their dependency closure -- into `destLib` as copies, from wherever
 ## they are already installed.
 ##
 ## Into destLib, deliberately, rather than into a separate library placed on
@@ -9,25 +9,25 @@
 ##                 knownRevDeps  <- lapply(knownRevDeps, intersect, installedPkgs)
 ##
 ## so a package that is merely *reachable* rather than *present* silently
-## shrinks what that test checks. Symlinking into destLib keeps dir(),
+## shrinks what that test checks. Copying into destLib keeps dir(),
 ## installed.packages() and .libPaths() exactly as they were when setupTest()
 ## installed these for real -- the suite asserts the same things, it just does
 ## not spend 13s per file doing it.
 ##
-## Symlinks, not copies: R resolves them when loading, so each namespace binds
-## to the permanent library rather than to this temporary one.
+## Copies, not symlinks or hard links: a package installed over one of these must
+## never write through to the library it came from (the user's own).
 ##
 ## pak is excluded on purpose. Reachable pak stops ensurePakInProjectLib()
 ## reinstalling it per project lib, and that reinstall is what re-binds pak's
 ## namespace to a live directory; without it the namespace stays pointing at a
 ## library a later test deletes, and pak:::loaded_packages() then warns on a
-## dead path, failing test-01, test-04 and test-12. pak keeps its own symlink
+## dead path, failing test-01, test-04 and test-12. pak keeps its own copy
 ## path inside Require.
 ## requireIntoTestLib(): make Require -- and the deps its own DESCRIPTION
 ## declares -- present *in* the test library.
 ##
 ## Under devtools::test() Require is loaded from source by pkgload, so there is
-## no installed copy anywhere to symlink (a developer machine may have none in
+## no installed copy anywhere to copy (a developer machine may have none in
 ## its personal library at all). Anything that must *build* against Require --
 ## test-08 installs SpaDES.project, which Imports Require -- then fails with
 ## "dependency 'Require' is not available".
@@ -36,7 +36,7 @@
 ## a standAlone test's outcome depend on what happens to be installed there,
 ## which is why test-08 passed under one R version and skipped under another on
 ## the same machine. So install the package *under test* once per session into
-## a cache library and symlink that in -- the test library then holds the code
+## a cache library and copy that in -- the test library then holds the code
 ## actually being tested, not whatever the developer happens to have.
 requireSourceLib <- local({
   cached <- NULL
@@ -60,12 +60,12 @@ requireSourceLib <- local({
 
 requireIntoTestLib <- function(destLib) {
   ## Require's own non-base Imports; pak is excluded on purpose, as above
-  linkTestSupportInto(destLib, pkgs = c("callr", "data.table", "processx", "sys"))
+  linkTestSupportInto(destLib, pkgs = c("callr", "data.table", "processx"))
   srcLib <- requireSourceLib()
   if (!is.null(srcLib)) {
     linkTestSupportInto(destLib, pkgs = "Require", srcLibs = srcLib)
   } else {
-    ## Require is installed for real (e.g. under R CMD check): link it from there
+    ## Require is installed for real (e.g. under R CMD check): copy it from there
     linkTestSupportInto(destLib, pkgs = "Require")
   }
   invisible(dir.exists(file.path(destLib, "Require")))
@@ -92,7 +92,8 @@ linkTestSupportInto <- function(destLib, pkgs = c("curl", "httr", "waldo"),
     src <- tryCatch(normalizePath(file.path(ip[pkg, "LibPath"], pkg), mustWork = FALSE),
                     error = function(e) "")
     if (nzchar(src) && dir.exists(src) &&
-        isTRUE(tryCatch(file.symlink(src, dest), error = function(e) FALSE)))
+        isTRUE(tryCatch(all(file.copy(src, destLib, recursive = TRUE, copy.date = TRUE)),
+                        error = function(e) FALSE)))
       linked <- c(linked, pkg)
   }
   invisible(linked)
@@ -213,4 +214,57 @@ dontDetach <- function() {
   }
 
   dtd
+}
+
+## Folder each loaded namespace was loaded from (named by namespace; NA if unknown).
+loadedNamespacePaths <- function() {
+  loaded <- loadedNamespaces()
+  vapply(stats::setNames(loaded, loaded), function(n)
+    tryCatch(getNamespaceInfo(n, "path"), error = function(e) NA_character_), character(1))
+}
+
+## Loaded namespaces whose folder no longer exists (lazy-loading from them fails; on Windows R-devel it hangs).
+staleNamespaces <- function() {
+  paths <- loadedNamespacePaths()
+  names(paths)[!is.na(paths) & !dir.exists(paths)]
+}
+
+## Delete a test's temporary library. Install() puts pak (and what it loads with it) into the library it
+## installs to, so the session can have namespaces loaded from `lib`; deleting `lib` under them leaves
+## lazy-loading with no .rdb file to read. So unload them first, then check that this test left no
+## stale namespace behind (`staleBefore` is staleNamespaces() from the start of the test).
+removeTestLib <- function(lib, staleBefore = character(0)) {
+  norm <- function(p) normalizePath(p, winslash = "/", mustWork = FALSE)
+  paths <- loadedNamespacePaths()
+  fromLib <- names(paths)[!is.na(paths) & startsWith(norm(paths), paste0(norm(lib), "/"))]
+  if ("pak" %in% fromLib) try(Require:::pakResetSubprocess(), silent = TRUE)
+  for (i in seq_along(fromLib))   # a namespace others import cannot go first
+    for (n in intersect(fromLib, loadedNamespaces()))
+      try(suppressWarnings(unloadNamespace(n)), silent = TRUE)
+  unlink(lib, recursive = TRUE)
+  testthat::expect_identical(setdiff(staleNamespaces(), staleBefore), character(0),
+                             info = "namespaces loaded from the deleted temporary library")
+}
+
+## Source tarballs of tiny packages in a local CRAN-like repository: list(name, version, imports).
+tinyRepo <- function(pkgs, envir = parent.frame()) {
+  repo <- withr::local_tempdir(.local_envir = envir)
+  contrib <- file.path(repo, "src", "contrib")
+  dir.create(contrib, recursive = TRUE)
+  src <- withr::local_tempdir()
+  for (p in pkgs) {
+    d <- file.path(src, paste0(p$name, "_", p$version), p$name)
+    dir.create(file.path(d, "R"), recursive = TRUE)
+    writeLines(c(paste0("Package: ", p$name), paste0("Version: ", p$version), "Title: t",
+                 "Description: t.", "License: MIT", "Encoding: UTF-8", "NeedsCompilation: no",
+                 if (length(p$imports)) paste0("Imports: ", paste(p$imports, collapse = ", "))),
+               file.path(d, "DESCRIPTION"))
+    writeLines("export(f)", file.path(d, "NAMESPACE"))
+    writeLines("f <- function() 1", file.path(d, "R", "f.R"))
+    withr::with_dir(contrib, system2(file.path(R.home("bin"), "R"),
+                                     c("CMD", "build", "--no-build-vignettes", shQuote(d)),
+                                     stdout = TRUE, stderr = TRUE))
+  }
+  tools::write_PACKAGES(contrib, type = "source")
+  paste0("file://", normalizePath(repo, winslash = "/"))
 }

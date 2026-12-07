@@ -15,8 +15,8 @@ Description: A single key function, 'Require' that makes rerun-tolerant
 URL: 
     https://Require.predictiveecology.org,
     https://github.com/PredictiveEcology/Require
-Date: 2026-09-03
-Version: 2.1.1
+Date: 2026-12-07
+Version: 2.2.0
 Authors@R: c(
     person(given = "Eliot J B",
            family = "McIntire",
@@ -33,36 +33,24 @@ Authors@R: c(
            role = "cph")
     )
 Depends:
-    R (>= 4.1)
+    R (>= 4.3)
 Imports:
     callr,
     data.table (>= 1.10.4),
     methods,
     pak,
     processx,
-    sys,
     tools,
     utils
 Suggests:
-    cli,
-    covr,
     curl,
-    diffobj,
-    fpCompare,
     gitcreds,
     httr,
     parallel,
-    pkgcache,
     pkgload,
-    rematch2,
     rmarkdown,
     knitr,
-    rlang,
-    roxygen2,
-    rprojroot,
     testthat (>= 3.0.0),
-    tibble,
-    waldo,
     withr
 Encoding: UTF-8
 Language: en-CA
@@ -76,12 +64,13 @@ Collate:
     'CRAN.R'
     'Require-helpers.R'
     'Require-package.R'
-    'messages.R'
     'Require2.R'
     'RequireOptions.R'
+    'cloneCheck.R'
     'envs.R'
     'extract.R'
     'helpers.R'
+    'messages.R'
     'pak.R'
     'pkgDep.R'
     'pkgDep3.R'

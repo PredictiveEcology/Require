@@ -108,7 +108,9 @@ test_that("Require.offlineMode installs AND loads from pak cache via Require()",
                error = function(e) NULL)
     }
   }
-  on.exit(unloadIfLoaded(), add = TRUE)
+  ## after = FALSE: unload before the on.exit above deletes testlib; unloading from a
+  ## deleted library fails, leaving fpCompare loaded from a folder that is gone
+  on.exit(unloadIfLoaded(), add = TRUE, after = FALSE)
 
   # Start from a clean slate so the load assertion below is meaningful:
   # a parent libPath may already have fpCompare loaded from prior tests.

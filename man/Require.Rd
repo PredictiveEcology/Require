@@ -5,6 +5,7 @@
 \alias{Require-package}
 \alias{Require}
 \alias{Install}
+\alias{UpdateOrInstall}
 \title{Require: Installing and Loading R Packages for Reproducible Workflows}
 \usage{
 Require(
@@ -42,6 +43,8 @@ Install(
   upgrade = FALSE,
   ...
 )
+
+UpdateOrInstall(...)
 }
 \arguments{
 \item{packages}{Either a character vector of packages to install via
@@ -75,9 +78,12 @@ not parse inside \code{{...}} and must use the quoted string form.}
 then this will override any packages passed to \code{packages}. By default,
 \code{Require} will attempt to resolve dependency violations (i.e., if this
 \code{packageVersionFile} specifies a version of a package that violates
-the dependency specification of another package). If a user wishes to attempt
-to install the \code{packageVersionFile} without assessing the dependencies,
-set \code{dependencies = FALSE}.}
+the dependency specification of another package). With pak, the snapshot is
+installed as a closed set: exactly the packages and versions or commits it
+lists, without following any package's \code{Remotes} or adding dependencies
+(which would request a package at another ref, e.g. a branch, beside its
+snapshot pin). To also resolve and install each package's dependencies
+(pak), set \code{dependencies = TRUE}.}
 
 \item{libPaths}{The library path (or libraries) where all packages should be
 installed, and looked for to load (i.e., call \code{library}). This can be used
@@ -87,14 +93,11 @@ to create isolated, stand alone package installations, if used with
 \code{standAlone = FALSE} or will set (temporarily) \code{.libPaths()} to
 \verb{c(libPaths, tail(libPaths(), 1)} to keep base packages.}
 
-\item{install_githubArgs}{Deprecated. Values passed here are merged with
-\code{install.packagesArgs}, with the \code{install.packagesArgs} taking precedence
-if conflicting.}
+\item{install_githubArgs}{Deprecated and ignored. Installs go through pak.}
 
-\item{install.packagesArgs}{List of optional named arguments, passed to
-\code{install.packages}. Default is only \code{--no-multi-arch}, meaning that only
-the current architecture will be built and installed (e.g., 64 bit, not 32 bit,
-in many cases).}
+\item{install.packagesArgs}{Deprecated and ignored: installs go through
+pak, which does not take \code{install.packages()} arguments. Must still be a
+list with named elements if supplied.}
 
 \item{standAlone}{Logical. If \code{TRUE}, all packages will be installed to and
 loaded from the \code{libPaths} only. NOTE: If \code{TRUE}, THIS WILL CHANGE THE
@@ -105,11 +108,24 @@ user's default package folder(s). This can be create dramatically faster
 installs if the user has a substantial number of the packages already in
 their personal library. Default \code{FALSE} to minimize package installing.}
 
-\item{install}{Logical or "force". If \code{FALSE}, this will not try to install
+\item{install}{Logical, \code{"force"} or \code{"HEAD"}. If \code{FALSE}, this will not try to install
 anything. If \code{"force"}, then it will force installation of requested
-packages, mimicking a call to e.g., \code{install.packages}. If \code{TRUE}, the
+packages, mimicking a call to e.g., \code{install.packages}. If \code{"HEAD"}, every
+requested package, GitHub or CRAN, is installed if missing and updated if
+not current: GitHub packages are checked against the latest commit of their
+branch, CRAN packages against the newest release, as if each were written
+\code{"pkg (HEAD)"} (\code{"account/repo@branch (HEAD)"} for GitHub). A minimum version
+(\code{>=}, \code{>}) is replaced by the HEAD check, and other requests for the same
+package are dropped; a package with an exact or maximum version (\code{==}, \code{<=},
+\code{<}) is kept as requested. Dependencies follow the usual rules: one is updated
+only when its installed version fails a version floor, including a floor in
+the HEAD version of a requested package (like \code{pak::pak(upgrade = FALSE)}).
+A package already loaded is installed too, and Require warns to restart R.
+\code{UpdateOrInstall()} is the synonym of \code{Install(..., install = "HEAD")}. If
+\code{TRUE}, the
 default, then this function will try to install any missing packages or
-dependencies.}
+dependencies. Defaults to \code{getOption("Require.install")}; \code{Install()}
+takes only \code{"force"} or \code{"HEAD"} from the option.}
 
 \item{require}{Logical or character string. If \code{TRUE}, the default, then the
 function will attempt to call \code{require} on all requested \code{packages},
@@ -117,14 +133,11 @@ possibly after they are installed. If a character string, then it will only
 call \code{require} on those specific packages (i.e., it will install the ones
 listed in \code{packages}, but load the packages listed in \code{require})}
 
-\item{repos}{The remote repository (e.g., a CRAN mirror), passed to either
-\code{install.packages}, \code{install_github} or \code{installVersions}.
-\strong{When \code{options(Require.usePak = TRUE)}:} \code{repos} is added to pak's repository
-list via \code{options(repos)}. However, pak always includes CRAN and Bioconductor as
-built-in defaults regardless of this setting -- \code{repos} can only \emph{add} sources,
-it cannot prevent pak from also searching CRAN. This differs from the default
-(\code{usePak = FALSE}) behaviour where \code{repos} strictly controls which repositories
-are used. Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
+\item{repos}{The remote repository (e.g., a CRAN mirror). \code{repos} is added to
+pak's repository list via \code{options(repos)}. However, pak always includes CRAN
+and Bioconductor as built-in defaults regardless of this setting -- \code{repos}
+can only \emph{add} sources, it cannot prevent pak from also searching CRAN.
+Use \code{pak::cache_clean()} to clear pak's download cache if needed.}
 
 \item{purge}{Logical. Should all caches be purged? Default is
 \code{getOption("Require.purge", FALSE)}. There is a lot of internal caching of
@@ -205,6 +218,13 @@ output). Declaring them in Require's Imports guarantees they're present
 wherever Require is installed.
 
 \code{Install} is the same as \code{Require(..., require = FALSE)}, for convenience.
+
+\code{UpdateOrInstall(packages, ...)} is exactly \code{Install(packages, install = "HEAD", ...)}: every
+package named is installed if missing, or updated to the latest commit of its
+GitHub branch or the newest CRAN release if it is not current.
+Dependencies are updated only when they fail a version floor, like
+\code{pak::pak(upgrade = FALSE)}. To update the named packages and \emph{all} their
+dependencies, use \code{\link[=updatePackages]{updatePackages()}} with its \code{packages} argument.
 }
 \note{
 For advanced use and diagnosis, the user can set \code{verbose = TRUE} or

@@ -1,57 +1,3 @@
-test_that(".DESCFileFull uses basename for file:// Repository URLs", {
-  # Regression test: when Repository is a file:// URL (locally cached archive),
-  # the download URL must use basename(PackageUrl) because local cache files are
-  # stored flat (no Package/ subdirectory), unlike remote CRAN archive URLs.
-  # Bug: file.path("file:///path", "pkg/pkg_1.0.tar.gz") produced a
-  # file:////path/pkg/pkg_1.0.tar.gz URL that could never be found.
-
-  td <- Require:::tempdir2("test_DESCFileFull")
-  on.exit(unlink(td, recursive = TRUE), add = TRUE)
-
-  pkg <- "fakepkg"
-  ver <- "1.0"
-  tarname <- paste0(pkg, "_", ver, ".tar.gz")
-
-  # Build a minimal package tarball: fakepkg/DESCRIPTION inside the archive
-  srcDir <- file.path(td, "src")
-  pkgDir <- file.path(srcDir, pkg)
-  dir.create(pkgDir, recursive = TRUE)
-  writeLines(c(
-    paste0("Package: ", pkg),
-    paste0("Version: ", ver),
-    "Title: Fake Package",
-    "Description: Fake package for testing.",
-    "License: GPL-3"
-  ), file.path(pkgDir, "DESCRIPTION"))
-
-  # Store tarball flat in the cache dir (no Package/ subdir) — local cache layout
-  cacheDir <- file.path(td, "cache")
-  dir.create(cacheDir)
-  tarfile <- file.path(cacheDir, tarname)
-  withr::with_dir(srcDir, utils::tar(tarfile, files = pkg, compression = "gzip", tar = "internal"))
-
-  # PackageUrl has the CRAN archive subdir layout (Package/file.tar.gz),
-  # but the actual file is flat in cacheDir
-  PackageUrl <- file.path(pkg, tarname)        # "fakepkg/fakepkg_1.0.tar.gz"
-  Repository <- paste0("file:///", cacheDir)   # "file:///path/to/cache"
-
-  extractDir <- file.path(td, "extract")
-  dir.create(extractDir)
-
-  result <- suppressMessages(
-    Require:::.DESCFileFull(
-      PackageUrl = PackageUrl,
-      verbose = -2,
-      Repository = Repository,
-      Package = pkg,
-      tmpdir = extractDir
-    )
-  )
-
-  testthat::expect_true(file.exists(result))
-  testthat::expect_match(basename(result), "DESCRIPTION")
-})
-
 test_that("useLoadedIfSufficient does not satisfy `(HEAD)` pins", {
   # `(HEAD)` in a Require ref means "the current tip of the named branch",
   # e.g. `account/repo@somebranch (HEAD)`. A loaded namespace cannot satisfy
@@ -97,104 +43,6 @@ test_that("useLoadedIfSufficient does not satisfy `(HEAD)` pins", {
   # regression target, so we leave the row-2 sanity assertion off.
 })
 
-
-test_that("allInPakCache refuses the shortcut when any row has a (HEAD) pin", {
-  # `(HEAD)` means "the current tip of the branch" -- which can only be
-  # resolved online. Even if a cached tarball for the package exists, we
-  # have no way of knowing it represents the *current* tip, so the
-  # shortcut must decline and let pak's resolver hit the network.
-  skip_if_not_installed("pak")
-  skip_if_not_installed("data.table")
-
-  fakeTar <- tempfile(fileext = ".tar.gz"); file.create(fakeTar)
-  on.exit(unlink(fakeTar), add = TRUE)
-
-  fakeCache <- data.frame(
-    package  = "fpCompare",
-    version  = "0.2.4",
-    platform = "source",
-    fullpath = fakeTar,
-    stringsAsFactors = FALSE
-  )
-
-  pkgDT_plain <- data.table::data.table(
-    Package         = "fpCompare",
-    packageFullName = "PredictiveEcology/fpCompare@development",
-    needInstall     = Require:::.txtInstall,
-    versionSpec     = NA_character_,
-    inequality      = NA_character_
-  )
-  pkgDT_head <- data.table::data.table(
-    Package         = "fpCompare",
-    packageFullName = "PredictiveEcology/fpCompare@development (HEAD)",
-    needInstall     = Require:::.txtInstall,
-    versionSpec     = NA_character_,
-    inequality      = NA_character_
-  )
-
-  testthat::with_mocked_bindings(
-    cache_list = function(...) fakeCache,
-    .package = "pak",
-    {
-      expect_true(Require:::allInPakCache(pkgDT_plain),
-                  info = "plain GitHub ref + cached tarball -> shortcut OK")
-      expect_false(Require:::allInPakCache(pkgDT_head),
-                   info = "(HEAD) pin -> must go online to resolve current tip")
-    }
-  )
-})
-
-test_that("allInPakCache honours version constraints", {
-  # Cache-shortcut gate: a cached version that doesn't satisfy the user's
-  # version constraint should NOT count as "in cache" -- we must go
-  # online to look for a satisfying build. Verify via mocked
-  # `pak::cache_list` returning a stale version.
-  skip_if_not_installed("pak")
-  skip_if_not_installed("data.table")
-
-  fakeTar <- tempfile(fileext = ".tar.gz"); file.create(fakeTar)
-  on.exit(unlink(fakeTar), add = TRUE)
-
-  fakeCache <- data.frame(
-    package  = "dplyr",
-    version  = "1.2.1",
-    platform = "source",
-    fullpath = fakeTar,
-    stringsAsFactors = FALSE
-  )
-
-  pkgDT_unconstrained <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = NA_character_,
-    inequality  = NA_character_
-  )
-  pkgDT_satisfied <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = "1.0.0",
-    inequality  = ">="
-  )
-  pkgDT_unsatisfied <- data.table::data.table(
-    Package     = "dplyr",
-    needInstall = Require:::.txtInstall,
-    versionSpec = "2.0.0",
-    inequality  = ">="
-  )
-
-  testthat::with_mocked_bindings(
-    cache_list = function(...) fakeCache,
-    .package = "pak",
-    {
-      expect_true(Require:::allInPakCache(pkgDT_unconstrained),
-                  info = "no constraint -> cached 1.2.1 is enough")
-      expect_true(Require:::allInPakCache(pkgDT_satisfied),
-                  info = "1.2.1 satisfies >= 1.0.0 -> cache is enough")
-      expect_false(Require:::allInPakCache(pkgDT_unsatisfied),
-                   info = "1.2.1 does NOT satisfy >= 2.0.0 -> must go online")
-    }
-  )
-})
 
 test_that("pakOfflineInstall routes .zip/.tgz binaries through local:: refs", {
   # Regression on Windows: with PPM single-arch binaries cached
@@ -442,8 +290,8 @@ test_that("useLoadedIfSufficient refuses to short-circuit when files were remove
 
 test_that("Require(install = FALSE) skips pak/CRAN dep resolution", {
   # Regression: with install = FALSE the user wants to load already-installed
-  # packages, nothing more. Running pak::pkg_deps (usePak = TRUE) or pkgDep
-  # (usePak = FALSE) reaches CRAN, which on Windows + RStudio triggers
+  # packages, nothing more. Running pak::pkg_deps
+  # reaches CRAN, which on Windows + RStudio triggers
   # .rs.downloadFile(CRAN_mirrors.csv) -> SSL warning; the pak path also
   # emits a "switching to per-package resolution" Note even when there's
   # nothing to do. The fix short-circuits to toPkgDTFull() before either
@@ -458,13 +306,6 @@ test_that("Require(install = FALSE) skips pak/CRAN dep resolution", {
   expect_true(res)
   expect_false(any(grepl("per-package resolution", msgs_pak)))
   expect_false(any(grepl("CRAN_mirrors", msgs_pak)))
-
-  msgs_legacy <- withr::with_options(
-    list(Require.usePak = FALSE, Require.verbose = 1),
-    capture.output(type = "message",
-                   res2 <- Require::Require("Require", install = FALSE))
-  )
-  expect_true(res2)
 })
 
 test_that("parseMultiLinePackages expands heredoc-style multi-line strings", {
@@ -528,7 +369,7 @@ test_that("Require accepts a multi-line string of packages (issue #147)", {
     # ggplot2 (intentionally commented out)
   "
   res <- withr::with_options(
-    list(Require.usePak = FALSE, Require.standAlone = FALSE),
+    list(Require.standAlone = FALSE),
     Require::Require(block, install = FALSE)
   )
   # Both packages reach the load step (`install = FALSE`, both already installed)
@@ -563,7 +404,7 @@ test_that("Require accepts an unquoted `{...}` block", {
   # See multi-line-string test above for why `Require.standAlone = FALSE` is
   # set: same fresh-install-libPath interaction.
   res <- withr::with_options(
-    list(Require.usePak = FALSE, Require.standAlone = FALSE),
+    list(Require.standAlone = FALSE),
     Require::Require({
       Require
       data.table
@@ -590,7 +431,7 @@ test_that("Require.downloadTimeout raises options(timeout) during GH download (i
   oldTimeout <- getOption("timeout")
   observed <- NULL
   # Force a token-less code path (the `download.file` branch) by ensuring
-  # checkForToken() returns NULL. Tokens go through httr::GET instead.
+  # checkForToken() returns NULL. Tokens go through curl instead.
   withr::with_options(
     list(
       Require.downloadTimeout = 1234L,
@@ -941,6 +782,25 @@ test_that(".preferGHrefDedup() collapses multi-form refs preferring GH > CRAN", 
     Require:::.preferGHrefDedup(c("acct/pkg@dev", "acct/pkg", "pkg")),
     "acct/pkg@dev")
 
+  # A later copy of the kept GH ref that adds a version floor is kept, so
+  # trimRedundancies() can apply the floor (2026-10-03: a module's
+  # "LandR@development (>= 1.2.0.9046)" was dropped behind the global's
+  # unversioned ref, and LandR 1.2.0.9045 was never upgraded).
+  expect_identical(
+    Require:::.preferGHrefDedup(c("acct/pkg@dev", "pkg (>= 1.0)",
+                                  "acct/pkg@dev (>= 1.2.0.9046)", "acct/pkg")),
+    c("acct/pkg@dev", "acct/pkg@dev (>= 1.2.0.9046)"))
+
+  # Another branch's GitHub ref with a higher version floor is kept too, so
+  # trimRedundancies() can choose it (2026-12-04: four MPB modules asked for
+  # "PredictiveEcology/mpbutils (>= 0.1.2)" and one for
+  # "PredictiveEcology/mpbutils@development (>= 0.1.3.9003)"; the first was
+  # kept, and mpbutils 0.1.3.9002 was never upgraded).
+  refs3 <- c("acct/pkg (>= 0.1.2)", "acct/pkg@dev (>= 0.1.3.9003)")
+  expect_identical(Require:::.preferGHrefDedup(refs3), refs3)
+  expect_identical(Require:::trimRedundancies(Require:::.preferGHrefDedup(refs3))$packageFullName,
+                   "acct/pkg@dev (>= 0.1.3.9003)")
+
   # No-op when there are no duplicates.
   refs2 <- c("data.table", "fpCompare", "digest")
   expect_identical(Require:::.preferGHrefDedup(refs2), refs2)
@@ -1017,71 +877,30 @@ test_that("the pak-not-on-.libPaths hint names the cause, not the metadata cache
                fixed = TRUE)
 })
 
-test_that("linkOrCopyPackageFiles() excludes pak/callr/processx/cli even when asked", {
+test_that("clonablePackages() never offers pak/callr/processx/cli for cloning", {
   # Regression: SpaDES.project::setupPackages (pre-pak) used to file-copy
   # the system lib into the project lib; pak's embedded callr/processx
   # native helpers don't survive that on Windows and the resulting pak
   # install dies inside processx with `Command '' not found` on the next
-  # subprocess spawn. linkOrCopyPackageFiles() must therefore drop those
-  # packages from the copy list so the install machinery installs them
-  # fresh instead.
-
-  # Build a synthetic installed.packages() matrix with Built that satisfies
-  # Require:::correctBuilt() for the current R version (so cantClone()
-  # treats every row as clone-eligible by default).
-  rvDot <- Require:::RversionDot()  # e.g. "4.5."
-  built <- paste0(rvDot, "0; ; ;")
-  pkgs  <- c("data.table", "pak", "callr", "processx", "cli", "rlang")
-  ip <- cbind(
-    Package          = pkgs,
-    Version          = rep("1.0.0", length(pkgs)),
-    NeedsCompilation = rep("no", length(pkgs)),  # all clone-eligible by NeedsCompilation
-    Built            = rep(built, length(pkgs))
-  )
-  rownames(ip) <- pkgs
-
-  passedThrough <- NULL
-  testthat::with_mocked_bindings(
-    linkOrCopyPackageFilesInner = function(Packages, fromLib, toLib) {
-      passedThrough <<- Packages
-      invisible()
-    },
-    .package = "Require",
-    {
-      Require:::linkOrCopyPackageFiles(
-        Packages = pkgs,
-        fromLib  = tempdir(),
-        toLib    = tempdir(),
-        ip       = ip
-      )
-    }
-  )
-
-  expect_false(is.null(passedThrough),
-               info = "linkOrCopyPackageFilesInner mock was never invoked")
-  # pak / callr / processx / cli must NOT be cloned
-  expect_false(any(c("pak", "callr", "processx", "cli") %in% passedThrough),
-               info = paste("got passed through:", paste(passedThrough, collapse = ", ")))
-  # The non-pak rows still go through normally
-  expect_true(all(c("data.table", "rlang") %in% passedThrough))
-})
-
-test_that("ensurePakInProjectLib() is a no-op when Require.usePak is FALSE", {
-  installCalled <- FALSE
-  withr::with_options(
-    list(Require.usePak = FALSE),
-    {
-      testthat::with_mocked_bindings(
-        install.packages = function(...) { installCalled <<- TRUE; invisible() },
-        .package = "utils",
-        {
-          Require:::ensurePakInProjectLib(tempfile("noPak"))
-        }
-      )
-    }
-  )
-  expect_false(installCalled,
-               info = "install.packages should never be called when usePak = FALSE")
+  # subprocess spawn. Cloning must therefore leave those packages to the
+  # install machinery, which installs them fresh.
+  #
+  # Tiny pure-R stand-ins under those names, otherwise clone-eligible.
+  lib <- withr::local_tempdir()
+  pkgs <- c("pak", "callr", "processx", "cli", "tinyCloneKeep")
+  for (pk in pkgs) {
+    d <- file.path(withr::local_tempdir(), pk)
+    dir.create(file.path(d, "R"), recursive = TRUE)
+    writeLines(c(paste0("Package: ", pk), "Version: 1.0.0", "Title: t", "Description: t.",
+                 "License: MIT", "NeedsCompilation: no"), file.path(d, "DESCRIPTION"))
+    writeLines("", file.path(d, "NAMESPACE"))
+    writeLines("f <- function() 1", file.path(d, "R", "f.R"))
+    system2(file.path(R.home("bin"), "R"),
+            c("CMD", "INSTALL", "--no-test-load", "-l", shQuote(lib), shQuote(d)),
+            stdout = TRUE, stderr = TRUE)
+  }
+  out <- Require:::clonablePackages(lib, pkgs)$Package
+  expect_identical(out, "tinyCloneKeep")
 })
 
 test_that("Require.forcePakReinstall = TRUE forces reinstall even when pak is in projLib", {
@@ -1464,4 +1283,261 @@ test_that("a `(HEAD)` GitHub ref is settled by SHA, not reinstalled blindly", {
       expect_true(all(out$needInstall == Require:::.txtInstall))
     },
     .package = "Require")
+})
+
+test_that("Require() with no packages returns without error", {
+  ## SpaDES.core::simInit() passes character(0) when modules declare no reqdPkgs;
+  ## the end-of-call summary read `pkgDT`, which is only built for >= 1 package:
+  ## "object 'pkgDT' not found".
+  for (require in c(TRUE, FALSE)) {
+    expect_identical(Require::Require(character(0), require = require, verbose = -2), logical())
+    expect_identical(Require::Require(list(), require = require, verbose = -2), logical())
+  }
+})
+
+test_that("addHEAD() flags GitHub refs with no version or a minimum version", {
+  refs <- c("PredictiveEcology/fpCompare@development", "PredictiveEcology/LandR",
+            "PredictiveEcology/SpaDES.core@development (>= 2.0)",
+            "PredictiveEcology/fireSenseUtils@development (>=0.2.3.9181)",
+            "PredictiveEcology/SpaDES.tools@development (> 1.0)",
+            "PredictiveEcology/reproducible@development (HEAD)",
+            "PredictiveEcology/quickPlot@development (== 1.0.2)",
+            "PredictiveEcology/LandR.CS@development (<= 2.0)", "data.table", "terra (>= 1.7)")
+  expect_identical(Require:::addHEAD(refs),
+                   c("PredictiveEcology/fpCompare@development (HEAD)", "PredictiveEcology/LandR (HEAD)",
+                     "PredictiveEcology/SpaDES.core@development (HEAD)",
+                     "PredictiveEcology/fireSenseUtils@development (HEAD)",
+                     "PredictiveEcology/SpaDES.tools@development (HEAD)",
+                     refs[6:8], "data.table (HEAD)", "terra (HEAD)"))
+  # one request per package: the GitHub ref that wins without HEAD (a named
+  # branch, then the highest minimum), replacing its CRAN and other GitHub
+  # requests; a package with an exact or maximum pin anywhere is kept as is
+  # (LandRCBM: "PredictiveEcology/SpaDES.core" + "...@development (>= ...)" +
+  # "SpaDES.core (>= 3.0.4)", where the CRAN ref won and HEAD never ran)
+  expect_identical(
+    Require:::addHEAD(c("PredictiveEcology/SpaDES.core", "SpaDES.core (>= 3.0.4)",
+                        "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9073)",
+                        "PredictiveEcology/SpaDES.core@development (>= 2.1.5)",
+                        "PredictiveEcology/x@main (>= 2.0)", "PredictiveEcology/x@dev (>= 1.0)",
+                        "x (>= 3.0)", "PredictiveEcology/q@development", "q (== 1.0)", "terra")),
+    c("PredictiveEcology/SpaDES.core@development (HEAD)", "PredictiveEcology/x@main (HEAD)",
+      "PredictiveEcology/q@development", "q (== 1.0)", "terra (HEAD)"))
+  # CRAN names too: no version or a minimum becomes "pkg (HEAD)"; pins and base packages stay
+  expect_identical(Require:::addHEAD(c("terra (>= 1.7)", "R6", "R6 (>= 2.5)", "data.table (== 1.15.0)", "stats")),
+                   c("terra (HEAD)", "R6 (HEAD)", "data.table (== 1.15.0)", "stats"))
+})
+
+test_that("install = \"HEAD\" does not skip a loaded package", {
+  # Reinstalling a loaded package is done, and Require then warns to restart R
+  # (the usual path for a loaded package that is out of date).
+  # testthat is loaded here. addHEAD() is mocked to stop Require() right after it.
+  passed <- NULL
+  testthat::local_mocked_bindings(addHEAD = function(pkgs) {
+    passed <<- pkgs
+    stop("stop here")
+  }, .package = "Require")
+  mess <- capture_messages(try(Require::Require(c("r-lib/testthat@main (>= 3.0)", "R6"),
+                                                install = "HEAD", require = FALSE, verbose = 1), silent = TRUE))
+  expect_identical(passed, c("r-lib/testthat@main (>= 3.0)", "R6"))
+  expect_false(any(grepl("not checking", mess)))
+})
+
+test_that("a loaded package installed under (HEAD) gets the restart warning", {
+  pkgDT <- data.table::data.table(Package = "testthat", versionSpec = "HEAD", inequality = "",
+                                  Version = "0.0.1", hasHEAD = TRUE, needInstall = Require:::.txtInstall,
+                                  installResult = "OK")
+  out <- Require:::flagRestartForLoadedInsufficient(data.table::copy(pkgDT))
+  expect_match(out$installResult, "restart")
+  pkgDT[, installResult := NA_character_]  # not installed this call: no warning
+  expect_false(grepl("restart", Require:::flagRestartForLoadedInsufficient(pkgDT)$installResult))
+})
+
+test_that("UpdateOrInstall() is Install(install = \"HEAD\")", {
+  expect_true("UpdateOrInstall" %in% getNamespaceExports("Require"))
+  got <- list()
+  testthat::local_mocked_bindings(Install = function(packages, ...) {
+    got[[length(got) + 1]] <<- list(packages = packages, ...)
+    invisible(NULL)
+  }, .package = "Require")
+  Require::UpdateOrInstall(c("R6", "fpCompare"), verbose = -2)
+  Require::Install(c("R6", "fpCompare"), install = "HEAD", verbose = -2)
+  expect_identical(got[[1]][sort(names(got[[1]]))], got[[2]][sort(names(got[[2]]))])
+})
+
+test_that("install = \"HEAD\" updates a CRAN package; dependencies only when a floor fails", {
+  skip_on_cran()
+  skip_if_offline2()
+  withr::local_options(Require.cloneFrom = FALSE)
+  lib <- withr::local_tempdir()
+  cran <- "https://cloud.r-project.org"
+  r6Ver <- function() as.character(utils::packageVersion("R6", lib.loc = lib))
+  oldR6 <- function() {
+    unlink(file.path(lib, "R6"), recursive = TRUE)
+    utils::install.packages("https://cran.r-project.org/src/contrib/Archive/R6/R6_2.5.1.tar.gz",
+                            repos = NULL, type = "source", lib = lib, quiet = TRUE)
+    expect_identical(r6Ver(), "2.5.1")
+  }
+  # fixtures with a floor on R6, both built before the first call: pak caches a repository's metadata per session
+  local <- tinyRepo(list(list(name = "headFixtureOK", version = "1.0.0", imports = "R6 (>= 2.5.0)"),
+                         list(name = "headFixtureNew", version = "1.0.0", imports = "R6 (>= 2.6.0)")))
+  repos <- c(CRAN = cran, local = local)
+
+  # named CRAN package out of date: updated, by both spellings
+  oldR6()
+  Install("R6", libPaths = lib, standAlone = TRUE, repos = repos, verbose = -2)
+  expect_identical(r6Ver(), "2.5.1")                       # without HEAD, any installed copy is enough
+  expect_warning(Install("R6", libPaths = lib, standAlone = TRUE, repos = repos, install = "HEAD", verbose = -2), "Please restart R; R6")
+  expect_false(identical(r6Ver(), "2.5.1"))
+  oldR6()
+  expect_warning(UpdateOrInstall("R6", libPaths = lib, standAlone = TRUE, repos = repos, verbose = -2), "Please restart R; R6")
+  expect_false(identical(r6Ver(), "2.5.1"))
+
+  # dependency meeting the named package's floor is left alone
+  oldR6()
+  UpdateOrInstall("headFixtureOK", libPaths = lib, standAlone = TRUE, repos = repos, verbose = -2)
+  expect_true(dir.exists(file.path(lib, "headFixtureOK")))
+  expect_identical(r6Ver(), "2.5.1")
+
+  # the contrast: updatePackages(packages) updates a dependency that meets its floor
+  oldR6()
+  withr::local_options(repos = repos)
+  expect_warning(updatePackages(libPaths = lib, packages = "headFixtureOK", verbose = -2), "Please restart R; R6")
+  expect_false(identical(r6Ver(), "2.5.1"))
+
+  # dependency failing the floor of the named package's newest version is updated
+  UpdateOrInstall("headFixtureNew", libPaths = lib, standAlone = TRUE, repos = repos, verbose = -2)
+  expect_false(identical(r6Ver(), "2.5.1"))
+})
+
+test_that("install = \"HEAD\" (argument or option) updates a GitHub package to its branch's latest commit", {
+  skip_on_cran()
+  skip_if_offline2()
+  lib <- withr::local_tempdir()
+  withr::local_options(Require.cloneFrom = FALSE)
+  # try(): an earlier test may have loaded fpCompare from a library since deleted,
+  # so its .onUnload hook cannot find its files
+  if ("fpCompare" %in% loadedNamespaces()) try(unloadNamespace("fpCompare"), silent = TRUE)
+  installedSha <- function()
+    unname(read.dcf(file.path(lib, "fpCompare", "DESCRIPTION"), fields = "RemoteSha")[1, 1])
+  old <- "f10ce1cdce350387d5cb6eee4a1ed3a7c774c77a" # one commit behind development
+  ref <- "PredictiveEcology/fpCompare@development"
+  head <- Require:::getSHAfromGitHub(repo = "fpCompare", acct = "PredictiveEcology", br = "development")
+  skip_if(identical(head, old))
+  oldInstall <- function() {
+    Install(paste0("PredictiveEcology/fpCompare@", old), libPaths = lib, standAlone = TRUE, verbose = -2)
+    expect_identical(installedSha(), old)
+  }
+
+  oldInstall()
+  Install(ref, libPaths = lib, standAlone = TRUE, verbose = -2)
+  expect_identical(installedSha(), old)            # without HEAD, any installed copy is enough
+
+  Install(ref, libPaths = lib, standAlone = TRUE, install = "HEAD", verbose = -2)
+  expect_identical(installedSha(), unname(head))
+
+  # a minimum version the old commit already meets: HEAD still updates it
+  oldInstall()
+  Install(paste(ref, "(>= 0.2.5)"), libPaths = lib, standAlone = TRUE, verbose = -2)
+  expect_identical(installedSha(), old)
+  Install(paste(ref, "(>= 0.2.5)"), libPaths = lib, standAlone = TRUE, install = "HEAD", verbose = -2)
+  expect_identical(installedSha(), unname(head))
+
+  oldInstall()
+  withr::local_options(Require.install = "HEAD")
+  Install(ref, libPaths = lib, standAlone = TRUE, verbose = -2)
+  expect_identical(installedSha(), unname(head))
+})
+
+test_that("updatePackages(packages) updates the named packages and all their dependencies only", {
+  ip <- data.table::data.table(
+    Package = c("pkgA", "depB", "other", "ghDep"),
+    GithubRepo = c(NA, NA, NA, "ghDep"), GithubUsername = c(NA, NA, NA, "acct"),
+    GithubRef = c(NA, NA, NA, "main"), GithubSubFolder = NA_character_)
+  asked <- NULL
+  testthat::local_mocked_bindings(
+    doInstalledPackages = function(...) data.table::copy(ip),
+    pkgDep = function(packages, ...) {
+      setNames(list(c("pkgA (HEAD)", "depB (>= 0.0.1)", "acct/ghDep (>= 1.0)", "newDep", "stats")), packages)
+    },
+    Install = function(packages, ...) asked <<- packages,
+    .package = "Require")
+  # NULL: every installed package, as before
+  Require::updatePackages(verbose = -2)
+  expect_identical(asked, c("pkgA (HEAD)", "depB (HEAD)", "other (HEAD)", "acct/ghDep@main (HEAD)"))
+  # named: the package and its dependencies, a satisfied floor included (the
+  # contrast with UpdateOrInstall); not "other", not base packages; a missing one is added
+  Require::updatePackages(packages = "pkgA", verbose = -2)
+  expect_setequal(asked, c("pkgA (HEAD)", "depB (HEAD)", "acct/ghDep@main (HEAD)", "newDep (HEAD)"))
+})
+
+test_that("installedHEADspecs() keeps the subfolder of a GitHub package", {
+  ip <- data.table::data.table(
+    Package = c("sub", "plain", "cranPkg"),
+    GithubRepo = c("mono", "plain", NA), GithubUsername = c("acct", "acct", NA),
+    GithubRef = c("main", "dev", NA), GithubSubFolder = c("sub", NA, NA))
+  expect_identical(Require:::installedHEADspecs(ip),
+                   c("acct/mono/sub@main (HEAD)", "acct/plain@dev (HEAD)", "cranPkg (HEAD)"))
+})
+
+test_that("UpdateOrInstall() passes unquoted names to Install() unevaluated", {
+  got <- NULL
+  testthat::local_mocked_bindings(Require = function(packages, ...) got <<- packages, .package = "Require")
+  Require::UpdateOrInstall(R6, verbose = -2)
+  expect_identical(got, "R6")
+  Require::UpdateOrInstall({ R6; fpCompare }, verbose = -2)
+  viaUpdate <- got
+  expect_identical(viaUpdate, c("R6", "fpCompare"))
+  Require::Install({ R6; fpCompare }, install = "HEAD", verbose = -2)
+  expect_identical(got, viaUpdate)
+})
+
+test_that("pkgSnapshot2() and updatePackages() keep a GitHub subfolder", {
+  ip <- data.table::data.table(
+    Package = c("sub", "plain", "cranPkg"), Version = "1.0",
+    GithubRepo = c("mono", "plain", NA), GithubUsername = c("acct", "acct", NA),
+    GithubRef = c("main", "dev", NA), GithubSHA1 = c("abc", "def", NA),
+    GithubSubFolder = c("sub", NA, NA))
+  testthat::local_mocked_bindings(doInstalledPackages = function(...) data.table::copy(ip),
+                                  doLibPaths = function(libPaths, ...) libPaths, .package = "Require")
+  expect_identical(Require:::pkgSnapshot2(libPaths = "x", exact = TRUE),
+                   c("acct/mono/sub@abc", "acct/plain@def", "cranPkg (==1.0)"))
+})
+
+test_that("a package pak keeps unchanged is not reported as 'Installed N packages'", {
+  skip_on_cran()
+  withr::local_options(Require.cloneFrom = FALSE)
+  lib <- withr::local_tempdir()
+  # two repositories (pak caches a repository's metadata per session): the second has a newer version
+  repoOld <- tinyRepo(list(list(name = "tinyKeptPkg", version = "1.0.0")))
+  repoNew <- tinyRepo(list(list(name = "tinyKeptPkg", version = "1.0.1")))
+  run <- function(repo, ...) {
+    msgs <- character()
+    withCallingHandlers(
+      UpdateOrInstall("tinyKeptPkg", libPaths = lib, standAlone = TRUE, repos = repo, verbose = 1, ...),
+      message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
+    paste(msgs, collapse = "")
+  }
+  ver <- function() as.character(utils::packageVersion("tinyKeptPkg", lib.loc = lib))
+
+  expect_match(run(repoOld), "Installed 1 packages")      # a real install is counted
+  expect_identical(ver(), "1.0.0")
+
+  out <- run(repoOld)                                     # already the latest: pak keeps it
+  expect_identical(ver(), "1.0.0")
+  expect_match(out, "pak install strategy")               # these runs go through the pak path
+  expect_false(grepl("Installed [0-9]+ packages", out))
+
+  # a kept package that is already loaded does not ask for a restart
+  loadNamespace("tinyKeptPkg", lib.loc = lib)
+  withr::defer(try(unloadNamespace("tinyKeptPkg"), silent = TRUE))
+  warns <- character()
+  out <- withCallingHandlers(run(repoOld),
+                             warning = function(w) { warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning") })
+  expect_false(any(grepl("restart", warns, ignore.case = TRUE)))   # (HEAD + loaded + counted as installed warns)
+  expect_match(out, "pak install strategy")
+  expect_false(grepl("Installed [0-9]+ packages", out))
+  try(unloadNamespace("tinyKeptPkg"), silent = TRUE)
+
+  expect_match(run(repoNew), "Installed 1 packages")      # a real update is counted
+  expect_identical(ver(), "1.0.1")
 })

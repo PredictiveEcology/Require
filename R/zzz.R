@@ -85,8 +85,9 @@ envPkgCreate()
   #   }
   # }
   .RequireDependencies <<- RequireDependencies()
-  if (!isTRUE("sys" %in% .RequireDependencies)) {
-    .RequireDependencies <- c("Require", "data.table (>= 1.10.4)", "methods", "sys", "tools", "utils")
+  if (!isTRUE("pak" %in% .RequireDependencies)) {
+    .RequireDependencies <<- c("Require", "callr", "data.table (>= 1.10.4)", "methods", "pak",
+                              "processx", "tools", "utils")
   }
   .RequireDependenciesNoBase <<- extractPkgName(setdiff(.RequireDependencies, .basePkgs))
 
@@ -104,24 +105,22 @@ envPkgCreate()
   ## the R ecosystem). The Require-specific knobs below remain functional
   ## for one release cycle but emit a one-time warning so users can
   ## migrate.
-  if (isTRUE(getOption("Require.usePak", TRUE))) {
-    optVal <- getOption("Require.cachePkgDir", "default")
-    if (!identical(optVal, "default") && !identical(optVal, NULL)) {
-      packageStartupMessage(
-        "Require: options('Require.cachePkgDir') is deprecated and is ",
-        "ignored under usePak = TRUE. To redirect pak's package cache, ",
-        "set R_USER_CACHE_DIR in .Renviron instead."
-      )
-    }
-    envVal <- Sys.getenv("R_REQUIRE_PKG_CACHE")
-    if (nzchar(envVal)) {
-      packageStartupMessage(
-        "Require: R_REQUIRE_PKG_CACHE is deprecated and is ignored under ",
-        "usePak = TRUE. To redirect pak's package cache, set ",
-        "R_USER_CACHE_DIR in .Renviron instead (currently: '",
-        envVal, "')."
-      )
-    }
+  optVal <- getOption("Require.cachePkgDir", "default")
+  if (!identical(optVal, "default") && !identical(optVal, NULL)) {
+    packageStartupMessage(
+      "Require: options('Require.cachePkgDir') is deprecated and is ",
+      "ignored. To redirect pak's package cache, ",
+      "set R_USER_CACHE_DIR in .Renviron instead."
+    )
+  }
+  envVal <- Sys.getenv("R_REQUIRE_PKG_CACHE")
+  if (nzchar(envVal)) {
+    packageStartupMessage(
+      "Require: R_REQUIRE_PKG_CACHE is deprecated and is ignored. ",
+      "To redirect pak's package cache, set ",
+      "R_USER_CACHE_DIR in .Renviron instead (currently: '",
+      envVal, "')."
+    )
   }
 
   if (isInteractive()) {

@@ -9,8 +9,7 @@
 #' | Function          | What it holds                                                    | Default location                              | Knob                            |
 #' |-------------------|------------------------------------------------------------------|-----------------------------------------------|---------------------------------|
 #' | `cacheDir()`      | Require-internal bookkeeping (SHA DB, mirrors.csv, pkgDep cache) | `tools::R_user_dir("Require", "cache")`       | `R_REQUIRE_CACHE`               |
-#' | `cachePkgDir()`   | Package binary tarballs                                          | pak's `cache_summary()$cachepath` (pak mode)  | `R_USER_CACHE_DIR` (via pak)    |
-#' | `cachePkgDir()`   | Package binary tarballs                                          | `<cacheDir>/packages/<Rver>` (legacy)         | `R_REQUIRE_CACHE`               |
+#' | `cachePkgDir()`   | Package binary tarballs                                          | pak's `cache_summary()$cachepath`             | `R_USER_CACHE_DIR` (via pak)    |
 #'
 #' Both defaults flow from `tools::R_user_dir()`, so setting
 #' `R_USER_CACHE_DIR=/some/path` in `.Renviron` redirects **both** caches
@@ -18,20 +17,14 @@
 #' `pkgcache/pkg/`, Require's in `Require/`. That's the one-knob way to
 #' set up a shared cache across machines or R versions.
 #'
-#' @section How `cachePkgDir()` changes with `usePak`:
+#' @section `cachePkgDir()`:
 #'
-#' \describe{
-#'   \item{`getOption("Require.usePak", TRUE)` (default)}{Thin wrapper over
-#'     `pak::cache_summary()$cachepath`. The directory is owned by pak/pkgcache;
-#'     location is controlled by `R_USER_CACHE_DIR` (read at pak's subprocess
-#'     spawn time). Default: `tools::R_user_dir("pkgcache", "cache")/pkg`.}
-#'   \item{`usePak = FALSE` (legacy)}{Returns `<cacheDir>/packages/<Rver>`,
-#'     controlled by `R_REQUIRE_CACHE`.}
-#' }
+#' Thin wrapper over `pak::cache_summary()$cachepath`. The directory is owned
+#' by pak/pkgcache; location is controlled by `R_USER_CACHE_DIR` (read at pak's
+#' subprocess spawn time). Default: `tools::R_user_dir("pkgcache", "cache")/pkg`.
 #'
-#' Require-internal bookkeeping files always live next to the legacy path
-#' (`<cacheDir>/packages/<Rver>`) regardless of `usePak` -- pak doesn't know
-#' about them and would treat them as stray files.
+#' Require-internal bookkeeping files live in `<cacheDir>/packages/<Rver>` --
+#' pak doesn't know about them and would treat them as stray files.
 #'
 #' @section Deprecations:
 #'
@@ -136,18 +129,15 @@ cachePkgDir <- function(create) {
     create <- FALSE
   }
 
-  usePak <- isTRUE(getOption("Require.usePak", TRUE))
-  if (usePak && requireNamespace("pak", quietly = TRUE)) {
-    ## pak/pkgcache owns the directory: location resolved via R_USER_CACHE_DIR
-    ## (captured at the subprocess's spawn time). pak creates the dir itself
-    ## on first write, so `create = TRUE` is a no-op here.
-    pakPath <- tryCatch(pak::cache_summary()$cachepath,
-                        error = function(e) NULL)
-    if (!is.null(pakPath) && nzchar(pakPath))
-      return(normPathMemoise(pakPath))
-    ## Fall through to legacy path if pak's cache_summary failed (e.g. under
-    ## R CMD check where R_USER_CACHE_DIR is unset and pkgcache aborts).
-  }
+  ## pak/pkgcache owns the directory: location resolved via R_USER_CACHE_DIR
+  ## (captured at the subprocess's spawn time). pak creates the dir itself
+  ## on first write, so `create = TRUE` is a no-op here.
+  pakPath <- tryCatch(pak::cache_summary()$cachepath,
+                      error = function(e) NULL)
+  if (!is.null(pakPath) && nzchar(pakPath))
+    return(normPathMemoise(pakPath))
+  ## Fall through to Require's own dir if pak's cache_summary failed (e.g. under
+  ## R CMD check where R_USER_CACHE_DIR is unset and pkgcache aborts).
 
   pkgCacheDir <- normPathMemoise(file.path(cacheDir(create), "packages", versionMajorMinor()))
   if (isTRUE(create)) {
@@ -170,49 +160,6 @@ cachePkgDir <- function(create) {
   d
 }
 
-removeOldFlatCachePkgs <- function(verbose = getOption("Require.verbose")) {
-  pe <- pkgEnv()
-  if (!is.null(pe[["oldFlatCacheChecked"]])) return(invisible(NULL))
-  pe[["oldFlatCacheChecked"]] <- TRUE
-
-  ## Migration helper for #143's flat-cache layout: tarballs that used to
-  ## live directly in Require's `<cacheDir>/packages/<Rver>` before the
-  ## repos-specific-subdir rework. After `cachePkgDir()` was repurposed
-  ## as a pak wrapper, the flat dir is the bookkeeping dir, not pak's
-  ## cache.
-  flatDir <- .requirePkgInfoDir()
-  if (!dir.exists(flatDir)) return(invisible(NULL))
-
-  # Package files are directly in the flat dir (not in subdirs); subdirs belong to the new scheme
-  allEntries <- dir(flatDir, full.names = TRUE)
-  pkgPat <- "\\.tar\\.gz$|\\.zip$|\\.tgz$"
-  oldFiles <- allEntries[!dir.exists(allEntries) & grepl(pkgPat, allEntries)]
-
-  if (length(oldFiles)) {
-    messageVerbose(
-      "Removing ", length(oldFiles), " package file(s) from old flat cache location ",
-      "(", flatDir, "); they will be re-downloaded into repos-specific subdirectories.",
-      verbose = verbose, verboseLevel = 1
-    )
-    unlink(oldFiles)
-  }
-  invisible(NULL)
-}
-
-cachePkgDirForRepo <- function(repos, create = FALSE) {
-  # Normalize to just protocol+host so that "https://cloud.r-project.org/src/contrib"
-  # and "https://cloud.r-project.org" map to the same cache subdirectory.
-  # Lives under Require's bookkeeping dir (legacy non-pak download path);
-  # pak's own cache has its own per-repo layout we don't touch.
-  normalized <- sub("^(https?://[^/]+).*", "\\1", repos)
-  sanitized <- gsub("https|[:/]", "", normalized)
-  d <- file.path(.requirePkgInfoDir(), sanitized)
-  if (isTRUE(create)) {
-    d <- vapply(d, checkPath, character(1), create = TRUE)
-  }
-  d
-}
-
 RequireGitHubCacheDir <- function(create) {
   if (missing(create)) {
     create <- FALSE
@@ -232,17 +179,17 @@ RequireGitHubCacheDir <- function(create) {
 #' @description
 #' **Deprecated.** Use [cachePkgDir()] instead -- it is now the single
 #' getter for the package-tarball cache and wraps
-#' `pak::cache_summary()$cachepath` under `usePak = TRUE` (the default).
+#' `pak::cache_summary()$cachepath`.
 #'
 #' This function is kept for one release cycle as a functional shim. It
 #' still resolves a user-supplied path from `options("Require.cachePkgDir")`
 #' or the `R_REQUIRE_PKG_CACHE` environment variable when set, but those
-#' two knobs are themselves deprecated and ignored under `usePak = TRUE`.
+#' two knobs are themselves deprecated and ignored by installs.
 #' To redirect pak's package cache to a shared location, set
 #' `R_USER_CACHE_DIR` in `.Renviron` (pak's standard env var). See
 #' [cacheDir()] for the full migration table.
 #'
-#' Resolution order (legacy path):
+#' Resolution order:
 #' 1. If `R_REQUIRE_PKG_CACHE` is set, return it.
 #' 2. Else if `options("Require.cachePkgDir")` is character, return it.
 #' 3. Else if the option is `TRUE`, return `cachePkgDir(FALSE)`.
@@ -340,6 +287,18 @@ setup <- function(newLibPaths,
   return(invisible())
 }
 
+# The closest directory, from `start` up to the file-system root, that holds a `*.Rproj`
+# file (an RStudio project); NULL if there is none.
+findRprojDir <- function(start = getwd()) {
+  d <- normalizePath(start, winslash = "/", mustWork = FALSE)
+  repeat {
+    if (length(list.files(d, pattern = "\\.Rproj$")) > 0) return(d)
+    parent <- dirname(d)
+    if (identical(parent, d)) return(NULL)
+    d <- parent
+  }
+}
+
 #' @rdname setup
 #' @inheritParams Require
 #' @export
@@ -348,9 +307,8 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
   updateRprofile <- checkTRUERprofile(TRUE)
   if (!file.exists(updateRprofile)) { # not in current dir
     ## 1. Check project
-    possDirs <- c(rprojroot::find_root(rprojroot::is_rstudio_project), "~")
-    for (i in 1:2) {
-      possDir <- possDirs[i]
+    possDirs <- c(findRprojDir(), "~")
+    for (possDir in possDirs) {
       possFile <- file.path(possDir, updateRprofile)
       if (file.exists(possFile)) {
         updateRprofile <- possFile
@@ -360,26 +318,22 @@ setupOff <- function(removePackages = FALSE, verbose = getOption("Require.verbos
   }
 
   if (file.exists(updateRprofile)) {
-    rproflines <- readLines(updateRprofile)
-    start <- grep(setLibPathsStartText, rproflines)
-    end <- grep(setLibPathsEndText, rproflines)
-    newFile <- any(grepl(paste0(setLibPathsStartText, ".+New File:TRUE"), rproflines))
-    if (length(start)) {
-      rproflines <- rproflines[-(start:end)]
-      if (length(rproflines) <= 1 && all(nchar(rproflines) == 0) && isTRUE(newFile)) {
+    old <- removeSetLibPathsBlock(updateRprofile)
+    if (old$found) {
+      if (old$newFile) {
         unlink(updateRprofile)
         messageVerbose("removing the .Rprofile file, which had been created with ",
-                       "setLibPaths(updateRprofile = TRUE)")
+                       "setLibPaths(updateRprofile = TRUE)", verbose = verbose)
       } else {
-        cat(rproflines, file = updateRprofile)
-        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file")
+        writeLines(old$lines, con = updateRprofile)
+        messageVerbose("Setting .libPaths() has been removed from the .Rprofile file", verbose = verbose)
       }
 
     } else {
-      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do")
+      messageVerbose("Require::setLibPaths was not run to change the .Rprofile file; nothing to do", verbose = verbose)
     }
   } else {
-    messageVerbose("No .Rprofile file; nothing to do")
+    messageVerbose("No .Rprofile file; nothing to do", verbose = verbose)
   }
   return(invisible())
 }
