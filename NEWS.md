@@ -1,4 +1,4 @@
-# Require (development version)
+# Require 2.2.0
 
 ## Dependency changes
 
