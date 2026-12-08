@@ -784,14 +784,14 @@ test_that("needToRestartR marks Require's own dependencies as not installable in
     data.table::set(pkgDT, NULL, "needInstall", Require:::.txtInstall)
     pkgDT
   }
-  ## installs are done in this process: no restart can help
+  ## pak installs in another process, so Require itself can be updated: after
+  ## a restart. A leftover Require.installPackagesSys = 0 no longer changes that
+  ## (issue #204: the option is gone).
   withr::local_options(Require.installPackagesSys = 0)
   out <- f(mk())
-  expect_identical(out$installResult, c(rep("Can't install Require dependency", 2), NA))
+  expect_identical(out$installResult, c(rep("Need to restart R", 2), NA))
   expect_identical(out$installed, c(TRUE, TRUE, NA))
-  ## in another process, Require itself can be: after a restart
-  withr::local_options(Require.installPackagesSys = 1)
-  expect_identical(f(mk())$installResult, c(rep("Need to restart R", 2), NA))
+  expect_false("Require.installPackagesSys" %in% names(RequireOptions()))
 })
 
 test_that("getVersionOnRepos replaces the repository columns a table already has", {

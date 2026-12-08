@@ -299,7 +299,7 @@ test_that("Require(install = FALSE) skips pak/CRAN dep resolution", {
   skip_if_not_installed("Require")
 
   msgs_pak <- withr::with_options(
-    list(Require.usePak = TRUE, Require.verbose = 1),
+    list(Require.verbose = 1),
     capture.output(type = "message",
                    res <- Require::Require("Require", install = FALSE))
   )
@@ -911,7 +911,7 @@ test_that("Require.forcePakReinstall = TRUE forces reinstall even when pak is in
   installCalled <- FALSE
   installLib    <- NULL
   withr::with_options(
-    list(Require.usePak = TRUE, Require.forcePakReinstall = TRUE),
+    list(Require.forcePakReinstall = TRUE),
     {
       testthat::with_mocked_bindings(
         install.packages = function(pkgs, lib, ...) {

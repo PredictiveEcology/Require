@@ -343,7 +343,7 @@ test_that("Install() under pak clones what it can and pak installs the rest arou
   tinyPkg(from, "tinyIntB", version = "1.0", imports = "tinyIntA (>= 1.0)")
   tinyPkg(from, "tinyIntD", version = "1.5")     # older than the repo's, but nothing needs newer
   to <- withr::local_tempdir()
-  withr::local_options(Require.cloneFrom = from, Require.usePak = TRUE,
+  withr::local_options(Require.cloneFrom = from,
                        repos = c(tiny = repo, getOption("repos")))
 
   msgs <- capture_messages(
@@ -492,7 +492,7 @@ test_that("Install() outside an interactive session load-checks clones and insta
   tinyPkg(from, "tinyIntF")
   to <- withr::local_tempdir()
   withr::local_envvar(TINY_BROKEN_LIB = to)
-  withr::local_options(Require.cloneFrom = from, Require.usePak = TRUE,
+  withr::local_options(Require.cloneFrom = from,
                        repos = c(tiny = repo, getOption("repos")))
   msgs <- capture_messages(Install(c("tinyIntE", "tinyIntF"), libPaths = to, standAlone = TRUE, verbose = 1))
   expect_true(any(grepl("Cloning.*tinyIntE", msgs)))

@@ -1,5 +1,7 @@
 # Require (development version)
 
+* The `Require.installPackagesSys` option is gone (#204). It was left over from the removed non-pak path; its last effect was to choose between two messages when `Require` itself needs updating. Now that message is always "Need to restart R", as it was by default.
+
 # Require 2.2.0
 
 ## Dependency changes
