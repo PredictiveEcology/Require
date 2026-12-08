@@ -3,9 +3,10 @@
 Require 2.2.0 makes `pak` the only install path: the older path built on
 `install.packages()` is removed, so a single resolver and installer handles
 every request. The minimum R version rises to 4.3, the oldest version its
-checks run on, and ten packages that nothing in the code or tests used are
-dropped from Suggests. The rest is bug fixes found by a large expansion of the
-unit tests; they are listed in NEWS.md.
+checks run on. Eleven packages leave Suggests: nine that nothing in the code
+or tests used, plus tibble and rprojroot, whose last uses were removed or
+rewritten in base R. `sys` leaves Imports. The rest is bug fixes found by a
+large expansion of the unit tests; they are listed in NEWS.md.
 
 ## Test environments
 
@@ -13,8 +14,9 @@ unit tests; they are listed in NEWS.md.
   with `NOT_CRAN` unset)
 * win-builder: R-devel (2026-11-17 r90926), R 4.6.2 (release), R 4.5.3 (oldrelease)
 * R-hub: macOS R 4.6.2 on x86_64 and arm64; macOS R 4.5.3; Windows R 4.6.2
-* GitHub Actions: Ubuntu and Windows from R-devel to R 4.3, macOS release, plus
-  a run with dependencies installed into a library of their own
+* GitHub Actions: Ubuntu from R-devel to R 4.3, Windows from R-devel to R 4.4,
+  macOS release, plus a run with dependencies installed into a library of
+  their own
 
 ## R CMD check results
 
