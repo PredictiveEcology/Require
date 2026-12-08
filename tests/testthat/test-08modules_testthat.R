@@ -1,6 +1,5 @@
 test_that("test 8", {
 
-  # skip_if(getOption("Require.usePak"), message = "Not an option on usePak = TRUE")
   setupInitial <- setupTest(needRequireInNewLib = TRUE)
 
   notOnCranOrCI <- getOption("Require.notOnCranOrCI")
@@ -138,7 +137,6 @@ test_that("test 8", {
     # With pak, batch dep-resolution installs more packages than per-package pkgDep
     # queries return (pak follows all Remotes in one pass vs. per-package). The
     # reverse check (no extras installed) is therefore not meaningful with pak.
-    #if (!isTRUE(getOption("Require.usePak")))
      testthat::expect_true(isTRUE(allInIPareInpkgDT))
 
     pkgDT <- toPkgDT(unique(sort(unname(unlist(deps)))))
