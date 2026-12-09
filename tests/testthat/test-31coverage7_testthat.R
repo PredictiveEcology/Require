@@ -447,6 +447,19 @@ test_that("getSHAfromGitHub looks on the next page of refs when the first has ne
   expect_identical(sub("^.+page=", "", seen$urls), c("1", "2"))
 })
 
+test_that("getSHAfromGitHub reads a list of refs that came down on several lines", {
+  localNoGitHubAccess7()
+  shaMain <- strrep("a", 40)
+  ## a fresh saved list (under 60 seconds old) is read, not downloaded again
+  tf <- file.path(Require:::RequireGitHubCacheDir(), "listOfRepos_acct@repo")
+  dir.create(dirname(tf), recursive = TRUE, showWarnings = FALSE)
+  refs <- fakeGitRefs7(c(main = shaMain, development = strrep("b", 40)))
+  writeLines(strsplit(refs, "(?<=,)", perl = TRUE)[[1]], tf)
+  expect_gt(length(readLines(tf)), 1)
+  local_mocked_bindings(download.file = function(...) stop("should not download"), .package = "Require")
+  expect_identical(Require:::getSHAfromGitHub("acct", "repo", "main"), shaMain)
+})
+
 test_that("getSHAfromGitHub stops when the refs cannot be downloaded, and goes offline when they cannot be read", {
   localNoGitHubAccess7()
   local_mocked_bindings(download.file = fakeDownloadFile7(list()), .package = "Require")
@@ -1494,6 +1507,13 @@ test_that("pakErrorHandling keeps every ref when pak's line stops before naming 
   expect_identical(
     Require:::pakErrorHandling("Error : ! Can't install dependency", pkg = pkgs, packages = pkgs, verbose = -2),
     pkgs)
+})
+
+test_that("pakErrorHandling drops a ref whose download failed, and keeps the others", {
+  ## an error with no handler of its own (here, a failed download) drops the package it names
+  err <- paste0("Error : ! error in pak subprocess\n",
+                "! Failed to download aaa from https://cloud.r-project.org/src/contrib/aaa_1.0.0.tar.gz.")
+  expect_identical(Require:::pakErrorHandling(err, pkg = "aaa", packages = c("aaa", "bbb"), verbose = -2), "bbb")
 })
 
 test_that("pakErrorHandling passes on a conflict that is about none of the refs it was given", {
