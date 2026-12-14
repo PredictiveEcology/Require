@@ -1593,3 +1593,28 @@ test_that("Install() gets a dependency's Remotes version from GitHub when the pa
   if (NROW(need) && !is.na(need$versionSpec[1]))
     expect_true(compareVersion2(ip["reproducible", "Version"], need$versionSpec[1], need$inequality[1]))
 })
+
+test_that("normalizeDepRefs() keeps a needed Remotes GitHub ref even when pak lists the package as CRAN", {
+  ## With a binary repo first in repos, part of a long list is resolved package by package and
+  ## pak's result lists reproducible as "standard"; step 2b's second rule then set it back to CRAN.
+  allReqs <- data.table::data.table(
+    package = c("reproducible", "reproducible", "fs", "forestInputs"),
+    ref     = c("reproducible", "PredictiveEcology/reproducible@development",
+                "r-lib/fs@main", "PredictiveEcology/forestInputs@development"),
+    op      = c(">=", ">=", ">=", ""),
+    version = c("2.1.0", "3.3.0.9001", "1.0.0", ""))
+  pakRes <- data.frame(package = c("reproducible", "fs", "forestInputs"),
+                       type = c("standard", "standard", "github"))
+  ap <- data.table::data.table(Package = c("reproducible", "fs"), Version = c("3.3.0", "2.1.0"))
+  local_mocked_bindings(available.packagesCached = function(...) data.table::copy(ap), .package = "Require")
+  out <- normalizeDepRefs(data.table::copy(allReqs), userCRANpkgs = c("reproducible", "fs"),
+                          pak_result = pakRes, ghRef = character(0), verbose = -1)
+  expect_identical(unique(out[package == "reproducible", ref]),
+                   c("reproducible", "PredictiveEcology/reproducible@development"))
+  expect_identical(out[package == "fs", ref], "fs")                    # CRAN meets fs's requirement
+  expect_identical(out[package == "forestInputs", ref], "PredictiveEcology/forestInputs@development")
+
+  ap$Version[1] <- "3.3.1"                                           # CRAN catches up: back to CRAN
+  out <- normalizeDepRefs(data.table::copy(allReqs), c("reproducible", "fs"), pakRes, character(0), -1)
+  expect_identical(unique(out[package == "reproducible", ref]), "reproducible")
+})
