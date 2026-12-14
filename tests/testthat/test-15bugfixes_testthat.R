@@ -1568,3 +1568,28 @@ test_that("a CRAN-requested package keeps a dependent's Remotes GitHub ref when 
   local_mocked_bindings(available.packagesCached = function(...) stop("offline"), .package = "Require")
   expect_identical(remotesNeededOverCRAN(allReqs, users), character(0))  # cannot tell: as before
 })
+
+test_that("Install() gets a dependency's Remotes version from GitHub when the package is also asked for from CRAN", {
+  ## The case that failed: forestInputs@development needs reproducible (>= 3.3.0.9001), which only
+  ## its Remotes (PredictiveEcology/reproducible@development) has; "reproducible" is also asked for.
+  ## Require 2.2.0 installed CRAN's reproducible and warned "could not be installed".
+  skip_on_cran()
+  skip_if_offline2()
+  skip_if_not_installed("pak")
+  setupTest()
+  lib <- tempdir3("remotesOverCRAN")
+  withr::local_options(repos = c(CRAN = "https://cloud.r-project.org"))
+  warns <- character()
+  withCallingHandlers(
+    Install(c("reproducible (>= 2.1.0)", "PredictiveEcology/forestInputs@development"),
+            libPaths = lib, standAlone = TRUE, verbose = -1),
+    warning = function(w) { warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning") })
+  expect_false(any(grepl(.txtCouldNotBeInstalled, warns)))
+  ip <- installed.packages(lib.loc = lib)
+  expect_true(all(c("reproducible", "forestInputs") %in% rownames(ip)))
+  ## whatever forestInputs asks of reproducible today, the installed version meets it
+  need <- toPkgDTFull(trimws(strsplit(ip["forestInputs", "Imports"], ",")[[1]]))
+  need <- need[Package == "reproducible"]
+  if (NROW(need) && !is.na(need$versionSpec[1]))
+    expect_true(compareVersion2(ip["reproducible", "Version"], need$versionSpec[1], need$inequality[1]))
+})
