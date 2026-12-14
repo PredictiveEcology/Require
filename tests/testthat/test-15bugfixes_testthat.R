@@ -1584,9 +1584,10 @@ test_that("Install() gets a dependency's Remotes version from GitHub when the pa
     Install(c("reproducible (>= 2.1.0)", "PredictiveEcology/forestInputs@development"),
             libPaths = lib, standAlone = TRUE, verbose = -1),
     warning = function(w) { warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning") })
-  expect_false(any(grepl(.txtCouldNotBeInstalled, warns)))
+  expect_false(any(grepl(.txtCouldNotBeInstalled, warns)), info = paste(warns, collapse = "\n"))
   ip <- installed.packages(lib.loc = lib)
-  expect_true(all(c("reproducible", "forestInputs") %in% rownames(ip)))
+  expect_true(all(c("reproducible", "forestInputs") %in% rownames(ip)), info = paste(warns, collapse = "\n"))
+  skip_if_not("forestInputs" %in% rownames(ip))
   ## whatever forestInputs asks of reproducible today, the installed version meets it
   need <- toPkgDTFull(trimws(strsplit(ip["forestInputs", "Imports"], ",")[[1]]))
   need <- need[Package == "reproducible"]
