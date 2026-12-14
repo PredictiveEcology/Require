@@ -1541,3 +1541,30 @@ test_that("a package pak keeps unchanged is not reported as 'Installed N package
   expect_match(run(repoNew), "Installed 1 packages")      # a real update is counted
   expect_identical(ver(), "1.0.1")
 })
+
+test_that("a CRAN-requested package keeps a dependent's Remotes GitHub ref when CRAN is too old", {
+  ## Install(c("reproducible", "PredictiveEcology/forestInputs@development")), where forestInputs
+  ## needs reproducible (>= 3.3.0.9001) and has Remotes: PredictiveEcology/reproducible@development.
+  ## Step 2b of pakDepsToPkgDT() turned that row back to CRAN, which has only 3.3.0.
+  allReqs <- data.table::data.table(
+    package = c("reproducible", "reproducible", "fs", "terra"),
+    ref     = c("reproducible", "PredictiveEcology/reproducible@development",
+                "r-lib/fs@main", "terra"),
+    op      = c(">=", ">=", ">=", ""),
+    version = c("2.1.0", "3.3.0.9001", "1.0.0", ""))
+  ap <- data.table::data.table(Package = c("reproducible", "fs", "terra"),
+                               Version = c("3.3.0", "2.1.0", "1.8-0"))
+  local_mocked_bindings(available.packagesCached = function(...) data.table::copy(ap), .package = "Require")
+  users <- c("reproducible", "fs", "terra")
+  expect_identical(remotesNeededOverCRAN(allReqs, users), "reproducible") # fs: CRAN 2.1.0 meets >= 1.0.0
+
+  ap$Version[1] <- "3.3.1"                                               # once CRAN catches up
+  expect_identical(remotesNeededOverCRAN(allReqs, users), character(0))
+
+  ap <- ap[Package != "reproducible"]                                    # not on CRAN at all
+  expect_identical(remotesNeededOverCRAN(allReqs, users), "reproducible")
+
+  expect_identical(remotesNeededOverCRAN(allReqs, "terra"), character(0)) # no GitHub ref
+  local_mocked_bindings(available.packagesCached = function(...) stop("offline"), .package = "Require")
+  expect_identical(remotesNeededOverCRAN(allReqs, users), character(0))  # cannot tell: as before
+})

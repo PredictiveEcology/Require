@@ -1495,6 +1495,27 @@ pakCheckGHversionOK <- function(pkg, verbose = getOption("Require.verbose")) {
   isOK
 }
 
+# Of the packages the user asked for from CRAN (`userCRANpkgs`), those that a
+# dependent's Remotes resolves from GitHub (a GitHub `ref` in `all_reqs`) and
+# whose strictest requirement in `all_reqs` the current CRAN version does not
+# meet. These keep the GitHub ref; the rest go back to CRAN. If CRAN's
+# versions cannot be read, none are kept (the previous behaviour).
+remotesNeededOverCRAN <- function(all_reqs, userCRANpkgs, verbose = getOption("Require.verbose")) {
+  cand <- unique(all_reqs[package %in% userCRANpkgs & isGH(ref), package])
+  if (!length(cand)) return(character(0))
+  ap <- tryCatch(available.packagesCached(getOption("repos"), purge = FALSE, verbose = verbose),
+                 error = function(e) NULL)
+  if (is.null(ap) || !NROW(ap)) return(character(0))
+  needGH <- vapply(cand, function(p) {
+    reqs <- all_reqs[package == p & !is.na(op) & nzchar(op) & !is.na(version) & nzchar(version)]
+    if (!NROW(reqs)) return(FALSE)
+    cranV <- ap$Version[ap$Package == p]
+    if (!length(cranV)) return(TRUE) # not on CRAN at all
+    !any(vapply(cranV, function(v) all(compareVersion2(v, reqs$version, reqs$op) %in% TRUE), logical(1)))
+  }, logical(1))
+  cand[needGH]
+}
+
 # Build the conflict-table row for a "dependency conflict" case.
 # dcp  = plain CRAN package name (e.g. "sp")
 # cand = the candidate GitHub ref found in the "Conflicts with" error line
@@ -2340,8 +2361,14 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # This ensures pakInstallFiltered passes "any::ggplot2" (not "tidyverse/ggplot2")
   # to pak::pak(), avoiding spurious CRAN/GitHub conflicts during the install step.
   if (NROW(all_reqs)) {
-    # User-requested CRAN packages: unconditionally normalize ref to plain name
-    all_reqs[package %in% userCRANpkgs, ref := package]
+    # User-requested CRAN packages: normalize ref to plain name -- unless a
+    # dependent's Remotes gave a GitHub ref and CRAN's current version cannot
+    # meet the strictest requirement on the package (e.g. "reproducible" asked
+    # for, and forestInputs needs reproducible (>= 3.3.0.9001) from
+    # PredictiveEcology/reproducible@development). Normalizing that row sent pak
+    # to CRAN for a version only GitHub has, so it was never installed.
+    all_reqs[package %in% setdiff(userCRANpkgs, remotesNeededOverCRAN(all_reqs, userCRANpkgs, verbose)),
+             ref := package]
     # pak-resolved CRAN packages: also normalize (covers transitive CRAN deps)
     if (!is.null(pak_result)) {
       pakResDT <- tryCatch(as.data.table(pak_result), error = function(e) NULL)
