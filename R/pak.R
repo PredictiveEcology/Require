@@ -1495,6 +1495,61 @@ pakCheckGHversionOK <- function(pkg, verbose = getOption("Require.verbose")) {
   isOK
 }
 
+# Step 2b of pakDepsToPkgDT(), on its own so it can be tested: set the `ref`
+# of each row of `all_reqs` (one per dependency requirement) to the form
+# pakInstallFiltered() should install it from. Modifies and returns `all_reqs`.
+normalizeDepRefs <- function(all_reqs, userCRANpkgs, pak_result, ghRef,
+                             verbose = getOption("Require.verbose")) {
+  # User-requested CRAN packages: normalize ref to plain name -- unless a
+  # dependent's Remotes gave a GitHub ref and CRAN's current version cannot
+  # meet the strictest requirement on the package (e.g. "reproducible" asked
+  # for, and forestInputs needs reproducible (>= 3.3.0.9001) from
+  # PredictiveEcology/reproducible@development). Normalizing that row sent pak
+  # to CRAN for a version only GitHub has, so it was never installed.
+  keepRemotesGH <- remotesNeededOverCRAN(all_reqs, userCRANpkgs, verbose)
+  all_reqs[package %in% setdiff(userCRANpkgs, keepRemotesGH), ref := package]
+  # pak-resolved CRAN packages: also normalize (covers transitive CRAN deps)
+  if (!is.null(pak_result)) {
+    pakResDT <- tryCatch(as.data.table(pak_result), error = function(e) NULL)
+    if (!is.null(pakResDT) && all(c("package", "type") %in% names(pakResDT))) {
+      refNorm <- unique(pakResDT[, .(package, src_type = type)])
+      refNorm <- refNorm[order(!(src_type %in% c("cran", "standard")))]
+      refNorm <- refNorm[!duplicated(package)]
+      cran_pkgs <- refNorm[src_type %in% c("cran", "standard"), package]
+      ## not those kept on GitHub above: pak can list one as CRAN when part of the
+      ## list was resolved package by package (e.g. with a binary repo first in repos)
+      all_reqs[package %in% setdiff(cran_pkgs, keepRemotesGH), ref := package]
+    }
+  }
+  # (3) Packages the user requested as a GitHub ref -> that ref, for the same
+  # reason as plainRefsToGitHub() above: a dependent's constraint written as
+  # a plain CRAN row (e.g. "SpaDES.tools (>= 2.1.1)") would displace it.
+  if (length(ghRef))
+    all_reqs[package %in% names(ghRef), ref := ghRef[package]]
+  all_reqs
+}
+
+# Of the packages the user asked for from CRAN (`userCRANpkgs`), those that a
+# dependent's Remotes resolves from GitHub (a GitHub `ref` in `all_reqs`) and
+# whose strictest requirement in `all_reqs` the current CRAN version does not
+# meet. These keep the GitHub ref; the rest go back to CRAN. If CRAN's
+# versions cannot be read, none are kept (the previous behaviour).
+remotesNeededOverCRAN <- function(all_reqs, userCRANpkgs, verbose = getOption("Require.verbose")) {
+  cand <- unique(all_reqs[package %in% userCRANpkgs & isGH(ref), package])
+  if (!length(cand)) return(character(0))
+  ap <- tryCatch(available.packagesCached(getOption("repos"), purge = FALSE, verbose = verbose),
+                 error = function(e) NULL)
+  if (is.null(ap) || !NROW(ap)) return(character(0))
+  needGH <- vapply(cand, function(p) {
+    reqs <- all_reqs[package == p & !is.na(op) & nzchar(op) & !is.na(version) & nzchar(version)]
+    if (!NROW(reqs)) return(FALSE)
+    cranV <- ap$Version[ap$Package == p]
+    if (!length(cranV)) return(TRUE) # not on CRAN at all
+    !any(vapply(cranV, function(v) all(compareVersion2(v, reqs$version, reqs$op) %in% TRUE), logical(1)))
+  }, logical(1))
+  cand[needGH]
+}
+
 # Build the conflict-table row for a "dependency conflict" case.
 # dcp  = plain CRAN package name (e.g. "sp")
 # cand = the candidate GitHub ref found in the "Conflicts with" error line
@@ -2339,26 +2394,8 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # (2) Packages pak resolved as type "cran"/"standard" -> also use plain name.
   # This ensures pakInstallFiltered passes "any::ggplot2" (not "tidyverse/ggplot2")
   # to pak::pak(), avoiding spurious CRAN/GitHub conflicts during the install step.
-  if (NROW(all_reqs)) {
-    # User-requested CRAN packages: unconditionally normalize ref to plain name
-    all_reqs[package %in% userCRANpkgs, ref := package]
-    # pak-resolved CRAN packages: also normalize (covers transitive CRAN deps)
-    if (!is.null(pak_result)) {
-      pakResDT <- tryCatch(as.data.table(pak_result), error = function(e) NULL)
-      if (!is.null(pakResDT) && all(c("package", "type") %in% names(pakResDT))) {
-        refNorm <- unique(pakResDT[, .(package, src_type = type)])
-        refNorm <- refNorm[order(!(src_type %in% c("cran", "standard")))]
-        refNorm <- refNorm[!duplicated(package)]
-        cran_pkgs <- refNorm[src_type %in% c("cran", "standard"), package]
-        all_reqs[package %in% cran_pkgs, ref := package]
-      }
-    }
-    # (3) Packages the user requested as a GitHub ref -> that ref, for the same
-    # reason as plainRefsToGitHub() above: a dependent's constraint written as
-    # a plain CRAN row (e.g. "SpaDES.tools (>= 2.1.1)") would displace it.
-    if (length(ghRef))
-      all_reqs[package %in% names(ghRef), ref := ghRef[package]]
-  }
+  if (NROW(all_reqs))
+    all_reqs <- normalizeDepRefs(all_reqs, userCRANpkgs, pak_result, ghRef, verbose)
 
   # 3. Build packageFullName from pak's ref + op + version
   if (NROW(all_reqs)) {

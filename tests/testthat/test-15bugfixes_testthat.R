@@ -1541,3 +1541,82 @@ test_that("a package pak keeps unchanged is not reported as 'Installed N package
   expect_match(run(repoNew), "Installed 1 packages")      # a real update is counted
   expect_identical(ver(), "1.0.1")
 })
+
+test_that("a CRAN-requested package keeps a dependent's Remotes GitHub ref when CRAN is too old", {
+  ## Install(c("reproducible", "PredictiveEcology/forestInputs@development")), where forestInputs
+  ## needs reproducible (>= 3.3.0.9001) and has Remotes: PredictiveEcology/reproducible@development.
+  ## Step 2b of pakDepsToPkgDT() turned that row back to CRAN, which has only 3.3.0.
+  allReqs <- data.table::data.table(
+    package = c("reproducible", "reproducible", "fs", "terra"),
+    ref     = c("reproducible", "PredictiveEcology/reproducible@development",
+                "r-lib/fs@main", "terra"),
+    op      = c(">=", ">=", ">=", ""),
+    version = c("2.1.0", "3.3.0.9001", "1.0.0", ""))
+  ap <- data.table::data.table(Package = c("reproducible", "fs", "terra"),
+                               Version = c("3.3.0", "2.1.0", "1.8-0"))
+  local_mocked_bindings(available.packagesCached = function(...) data.table::copy(ap), .package = "Require")
+  users <- c("reproducible", "fs", "terra")
+  expect_identical(remotesNeededOverCRAN(allReqs, users), "reproducible") # fs: CRAN 2.1.0 meets >= 1.0.0
+
+  ap$Version[1] <- "3.3.1"                                               # once CRAN catches up
+  expect_identical(remotesNeededOverCRAN(allReqs, users), character(0))
+
+  ap <- ap[Package != "reproducible"]                                    # not on CRAN at all
+  expect_identical(remotesNeededOverCRAN(allReqs, users), "reproducible")
+
+  expect_identical(remotesNeededOverCRAN(allReqs, "terra"), character(0)) # no GitHub ref
+  local_mocked_bindings(available.packagesCached = function(...) stop("offline"), .package = "Require")
+  expect_identical(remotesNeededOverCRAN(allReqs, users), character(0))  # cannot tell: as before
+})
+
+test_that("Install() gets a dependency's Remotes version from GitHub when the package is also asked for from CRAN", {
+  ## The case that failed: forestInputs@development needs reproducible (>= 3.3.0.9001), which only
+  ## its Remotes (PredictiveEcology/reproducible@development) has; "reproducible" is also asked for.
+  ## Require 2.2.0 installed CRAN's reproducible and warned "could not be installed".
+  skip_on_cran()
+  skip_if_offline2()
+  skip_if_not_installed("pak")
+  skip_if_not_installed("terra") # forestInputs needs it; the split-library check job cannot build it
+  setupTest()
+  lib <- tempdir3("remotesOverCRAN")
+  withr::local_options(repos = c(CRAN = "https://cloud.r-project.org"))
+  warns <- character()
+  withCallingHandlers(
+    Install(c("reproducible (>= 2.1.0)", "PredictiveEcology/forestInputs@development"),
+            libPaths = lib, standAlone = TRUE, verbose = -1),
+    warning = function(w) { warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning") })
+  expect_false(any(grepl(.txtCouldNotBeInstalled, warns)), info = paste(warns, collapse = "\n"))
+  ip <- installed.packages(lib.loc = lib)
+  expect_true(all(c("reproducible", "forestInputs") %in% rownames(ip)), info = paste(warns, collapse = "\n"))
+  skip_if_not("forestInputs" %in% rownames(ip))
+  ## whatever forestInputs asks of reproducible today, the installed version meets it
+  need <- toPkgDTFull(trimws(strsplit(ip["forestInputs", "Imports"], ",")[[1]]))
+  need <- need[Package == "reproducible"]
+  if (NROW(need) && !is.na(need$versionSpec[1]))
+    expect_true(compareVersion2(ip["reproducible", "Version"], need$versionSpec[1], need$inequality[1]))
+})
+
+test_that("normalizeDepRefs() keeps a needed Remotes GitHub ref even when pak lists the package as CRAN", {
+  ## With a binary repo first in repos, part of a long list is resolved package by package and
+  ## pak's result lists reproducible as "standard"; step 2b's second rule then set it back to CRAN.
+  allReqs <- data.table::data.table(
+    package = c("reproducible", "reproducible", "fs", "forestInputs"),
+    ref     = c("reproducible", "PredictiveEcology/reproducible@development",
+                "r-lib/fs@main", "PredictiveEcology/forestInputs@development"),
+    op      = c(">=", ">=", ">=", ""),
+    version = c("2.1.0", "3.3.0.9001", "1.0.0", ""))
+  pakRes <- data.frame(package = c("reproducible", "fs", "forestInputs"),
+                       type = c("standard", "standard", "github"))
+  ap <- data.table::data.table(Package = c("reproducible", "fs"), Version = c("3.3.0", "2.1.0"))
+  local_mocked_bindings(available.packagesCached = function(...) data.table::copy(ap), .package = "Require")
+  out <- normalizeDepRefs(data.table::copy(allReqs), userCRANpkgs = c("reproducible", "fs"),
+                          pak_result = pakRes, ghRef = character(0), verbose = -1)
+  expect_identical(unique(out[package == "reproducible", ref]),
+                   c("reproducible", "PredictiveEcology/reproducible@development"))
+  expect_identical(out[package == "fs", ref], "fs")                    # CRAN meets fs's requirement
+  expect_identical(out[package == "forestInputs", ref], "PredictiveEcology/forestInputs@development")
+
+  ap$Version[1] <- "3.3.1"                                           # CRAN catches up: back to CRAN
+  out <- normalizeDepRefs(data.table::copy(allReqs), c("reproducible", "fs"), pakRes, character(0), -1)
+  expect_identical(unique(out[package == "reproducible", ref]), "reproducible")
+})
