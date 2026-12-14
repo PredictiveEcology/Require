@@ -1576,6 +1576,7 @@ test_that("Install() gets a dependency's Remotes version from GitHub when the pa
   skip_on_cran()
   skip_if_offline2()
   skip_if_not_installed("pak")
+  skip_if_not_installed("terra") # forestInputs needs it; the split-library check job cannot build it
   setupTest()
   lib <- tempdir3("remotesOverCRAN")
   withr::local_options(repos = c(CRAN = "https://cloud.r-project.org"))
