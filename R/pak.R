@@ -3761,8 +3761,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # plain strip when no resolved version is known (e.g. per-package fallback).
   # Only a repository version is used: pak reads `pkg@X` as a repository
   # version, so pinning to a version it took from a GitHub Remotes ref
-  # (SpaDES.tools 2.3.0 from LandR's `@development`, with 2.2.0 on CRAN) gave a
-  # ref pak could not solve, and the package was never installed. When pak
+  # (SpaDES.tools 2.3.0 from LandR's `@development`, with 2.2.0 on CRAN and
+  # CRAN the only repository) gave a ref pak could not solve, and the package
+  # was never installed. When pak
   # took the package from GitHub, the newest repository version that meets the
   # requirement is used instead; if none does, the GitHub version is needed and
   # the ref is left for the strip below.
