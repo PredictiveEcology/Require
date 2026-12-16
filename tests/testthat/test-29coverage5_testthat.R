@@ -377,13 +377,10 @@ test_that("a build that failed for want of a build-time package clears the saved
 test_that("a version that pak resolved but did not install is reported as such", {
   skip_if_not_installed("pak")
   pe <- Require:::pakEnv()
-  saved <- mget(c("pakResolvedVersionMap", "pakResolvedRepoVersionMap"), envir = pe,
-                ifnotfound = list(NULL))
-  withr::defer(for (nm in names(saved)) {
-    if (is.null(saved[[nm]])) suppressWarnings(rm(list = nm, envir = pe)) else assign(nm, saved[[nm]], envir = pe)
-  })
+  saved <- get0("pakResolvedVersionMap", envir = pe, inherits = FALSE)
   assign("pakResolvedVersionMap", c(binaryLag = "3.0.0", asResolved = "2.0.0"), envir = pe)
-  assign("pakResolvedRepoVersionMap", c(binaryLag = "3.0.0", asResolved = "2.0.0"), envir = pe)
+  withr::defer(if (is.null(saved)) suppressWarnings(rm(list = "pakResolvedVersionMap", envir = pe))
+               else assign("pakResolvedVersionMap", saved, envir = pe))
 
   res <- runInstall(c("binaryLag (>= 3.0.0)", "asResolved (>= 3.0.0)"), verbose = 0,
                     function(refs, n, lib) writeInstalled(lib, c(binaryLag = "2.0.0", asResolved = "2.0.0")))

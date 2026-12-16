@@ -1173,7 +1173,7 @@ test_that("pakDepsToPkgDT keeps a package whose installed version meets a requir
   withr::local_options(Require.cloneFrom = FALSE, Require.offlineMode = FALSE)
   ## pakDepsToPkgDT records its solve in pakEnv(): put back what was there
   pe <- Require:::pakEnv()
-  saved <- mget(c("pakResolvedVersionMap", "pakResolvedRepoVersionMap", "pakDepGraph", "pakRefPkgMap"), envir = pe,
+  saved <- mget(c("pakResolvedVersionMap", "pakDepGraph", "pakRefPkgMap"), envir = pe,
                 ifnotfound = list(NULL))
   withr::defer(for (nm in names(saved)) {
     if (is.null(saved[[nm]])) suppressWarnings(rm(list = nm, envir = pe)) else assign(nm, saved[[nm]], envir = pe)
