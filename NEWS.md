@@ -1,5 +1,7 @@
 # Require (development version)
 
+* When pak cannot resolve a package (e.g. a version that does not exist), the install summary now names the package and gives pak's reason, instead of "pak did not emit a per-package error".
+
 * `Install()` and `Require()` again install a development version from GitHub when a package's `Remotes` asks for one that CRAN does not have, even if the same package is also requested from CRAN (e.g. `Install(c("reproducible", "PredictiveEcology/forestInputs@development"))`, where forestInputs needs reproducible >= 3.3.0.9001). The CRAN request used to win, so the version was never installed.
 
 * The `Require.installPackagesSys` option is gone (#204). It was left over from the removed non-pak path; its last effect was to choose between two messages when `Require` itself needs updating. Now that message is always "Need to restart R", as it was by default.

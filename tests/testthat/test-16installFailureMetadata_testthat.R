@@ -124,6 +124,22 @@ test_that("extractInstallFailures recognizes missing GitHub branch", {
   expect_match(fails$reason_brief, "did you push it?", fixed = TRUE)
 })
 
+test_that("extractInstallFailures names each ref pak's solver could not resolve", {
+  # pakConditionLog() output for a real pak solve failure (pak 0.9.x)
+  output <- c(
+    "error in pak subprocess",
+    "Could not solve package dependencies:",
+    "* fpCompare@9.9.9: Conflicts with PredictiveEcology/fpCompare",
+    "* PredictiveEcology/fpCompare: Conflicts with fpCompare@9.9.9",
+    "* any::pryr: Can't find package called pryr.")
+  fails <- Require:::extractInstallFailures(output)
+  expect_equal(fails$package, c("fpCompare", "pryr"))
+  expect_true(all(fails$reason_type == "unresolvable"))
+  expect_equal(fails$reason_brief[1],
+               "pak could not resolve fpCompare@9.9.9: Conflicts with PredictiveEcology/fpCompare")
+  expect_match(fails$reason_brief[2], "any::pryr: Can't find package called pryr", fixed = TRUE)
+})
+
 test_that("pakConditionLog synthesizes Failed-to-build anchor for missing GitHub branch", {
   # The dep-resolution failure has NO package_build_error parent, so the
   # build-error walk returns nothing. The fallback path must produce a

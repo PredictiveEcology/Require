@@ -2920,6 +2920,10 @@ extractMissingSysreqs <- function(output) {
 #                          "build-error"          generic "Failed to build"
 #                                                 with no ERROR: line we
 #                                                 could parse
+#                          "unresolvable"         pak's solver could not
+#                                                 resolve the ref ("Could
+#                                                 not solve package
+#                                                 dependencies")
 #                          "still-missing"        package wasn't in
 #                                                 project lib at the end
 #                                                 of all install passes,
@@ -3064,6 +3068,28 @@ extractInstallFailures <- function(output) {
       package = pkg, reason_type = "version-conflict",
       reason_brief = "version conflict in dep tree",
       reason_detail = detail)
+  }
+
+  # pak's solver failure: "Could not solve package dependencies:" then one
+  # "* <ref>: <reason>" line per ref it could not resolve, e.g.
+  #   * fpCompare@9.9.9: Conflicts with PredictiveEcology/fpCompare
+  # Only for packages with no more specific reason above (e.g. a missing
+  # GitHub branch, whose solver line is "pkgdepends resolution error").
+  explained <- vapply(results, `[[`, character(1), "package")
+  solveIdx <- grep("Could not solve package dependencies", lines, fixed = TRUE)
+  for (i in solveIdx) {
+    j <- i + 1L
+    while (j <= length(lines) && grepl("^\\s*\\* \\S+: ", lines[j])) {
+      ref <- sub("^\\s*\\* (\\S+): .*$", "\\1", lines[j])
+      pkg <- pakRefToBareName(ref)
+      j <- j + 1L
+      if (pkg %in% explained) next
+      results[[length(results) + 1]] <- list(
+        package = pkg, reason_type = "unresolvable",
+        reason_brief = paste0("pak could not resolve ", ref, ": ",
+                              sub("^\\s*\\* \\S+: ", "", lines[j - 1L])),
+        reason_detail = lines[j - 1L])
+    }
   }
 
   if (!length(results)) return(empty)
@@ -4306,7 +4332,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # at least installs the archives that don't have such cross-deps).
   # ---------------------------------------------------------------------------
   if (length(finalMissing)) {
-    explained <- preArchiveFailures$package
+    # An unresolvable ref is still worth trying from the CRAN archive: an
+    # archived package is exactly what pak cannot resolve from current CRAN.
+    explained <- preArchiveFailures$package[preArchiveFailures$reason_type != "unresolvable"]
     archiveCandidates <- setdiff(finalMissing, explained)
     if (length(archiveCandidates)) {
       messageVerbose(
