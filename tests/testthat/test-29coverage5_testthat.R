@@ -377,10 +377,13 @@ test_that("a build that failed for want of a build-time package clears the saved
 test_that("a version that pak resolved but did not install is reported as such", {
   skip_if_not_installed("pak")
   pe <- Require:::pakEnv()
-  saved <- get0("pakResolvedVersionMap", envir = pe, inherits = FALSE)
+  saved <- mget(c("pakResolvedVersionMap", "pakResolvedRepoVersionMap"), envir = pe,
+                ifnotfound = list(NULL))
+  withr::defer(for (nm in names(saved)) {
+    if (is.null(saved[[nm]])) suppressWarnings(rm(list = nm, envir = pe)) else assign(nm, saved[[nm]], envir = pe)
+  })
   assign("pakResolvedVersionMap", c(binaryLag = "3.0.0", asResolved = "2.0.0"), envir = pe)
-  withr::defer(if (is.null(saved)) suppressWarnings(rm(list = "pakResolvedVersionMap", envir = pe))
-               else assign("pakResolvedVersionMap", saved, envir = pe))
+  assign("pakResolvedRepoVersionMap", c(binaryLag = "3.0.0", asResolved = "2.0.0"), envir = pe)
 
   res <- runInstall(c("binaryLag (>= 3.0.0)", "asResolved (>= 3.0.0)"), verbose = 0,
                     function(refs, n, lib) writeInstalled(lib, c(binaryLag = "2.0.0", asResolved = "2.0.0")))
@@ -392,6 +395,30 @@ test_that("a version that pak resolved but did not install is reported as such",
   expect_match(res$warns, "Please change required version e.g., asResolved \\(>=2.0.0\\)", all = FALSE)
   expect_identical(res$out$installResult, rep(notInstalled, 2))
   expect_identical(res$out$Version, c("2.0.0", "2.0.0"))
+})
+
+test_that("a package pak took from GitHub is pinned to a repository version that meets the requirement", {
+  skip_if_not_installed("pak")
+  pe <- Require:::pakEnv()
+  saved <- mget(c("pakResolvedVersionMap", "pakResolvedRepoVersionMap"), envir = pe,
+                ifnotfound = list(NULL))
+  withr::defer(for (nm in names(saved)) {
+    if (is.null(saved[[nm]])) suppressWarnings(rm(list = nm, envir = pe)) else assign(nm, saved[[nm]], envir = pe)
+  })
+  ## pak's solve took SpaDES.tools 2.3.0 from GitHub (a dependency's Remotes);
+  ## the repository has 2.2.0, which meets >= 2.1.1
+  assign("pakResolvedVersionMap", c(SpaDES.tools = "2.3.0"), envir = pe)
+  assign("pakResolvedRepoVersionMap", c(other = "1.0.0"), envir = pe)
+  lib <- withr::local_tempdir()
+  writeInstalled(lib, c(SpaDES.tools = "2.0.0"))  # an older copy is already there
+  res <- runInstall("SpaDES.tools (>= 2.1.1)", verbose = 0, lib = lib,
+                    function(refs, n, lib) if (identical(refs, "SpaDES.tools@2.2.0"))
+                      writeInstalled(lib, c(SpaDES.tools = "2.2.0")),
+                    available.packagesCached = function(...)
+                      data.table::data.table(Package = "SpaDES.tools", Version = "2.2.0"))
+  expect_identical(res$calls[[1]], "SpaDES.tools@2.2.0")
+  expect_identical(res$out$Version, "2.2.0")
+  expect_length(res$warns, 0)
 })
 
 test_that("a GitHub repository whose package has another name is found under the package's name", {

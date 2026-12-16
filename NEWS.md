@@ -1,5 +1,7 @@
 # Require (development version)
 
+* A package requested from CRAN with a minimum version (`SpaDES.tools (>= 2.1.1)`) is installed from CRAN again when CRAN has a version that meets it, even if another package's `Remotes` points at a GitHub branch with a newer version (LandR and `PredictiveEcology/SpaDES.tools@development`). Require used to pin the CRAN request to the GitHub version (`SpaDES.tools@2.3.0`); pak cannot take one package from a repository and from GitHub at once, so the package was silently not installed and its dependents failed to build. GitHub is still used when no repository version meets the requirement.
+
 * `Install()` and `Require()` again install a development version from GitHub when a package's `Remotes` asks for one that CRAN does not have, even if the same package is also requested from CRAN (e.g. `Install(c("reproducible", "PredictiveEcology/forestInputs@development"))`, where forestInputs needs reproducible >= 3.3.0.9001). The CRAN request used to win, so the version was never installed.
 
 * The `Require.installPackagesSys` option is gone (#204). It was left over from the removed non-pak path; its last effect was to choose between two messages when `Require` itself needs updating. Now that message is always "Need to restart R", as it was by default.
