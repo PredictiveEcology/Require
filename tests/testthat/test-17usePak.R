@@ -2119,29 +2119,31 @@ test_that("doPkgSnapshot closes the pak resolution unless dependencies are asked
 # regardless of the upgrade flag (and the `@` keeps `any::` off).
 # ---------------------------------------------------------------------------
 test_that(">= refs are pinned to the pak-resolved version (not stripped to any::)", {
-  on.exit(suppressWarnings(rm("pakResolvedVersionMap", envir = Require:::pakEnv())),
-          add = TRUE)
-  assign("pakResolvedVersionMap",
-         c(reproducible = "3.1.1.9054", terra = "1.9-27"),
-         envir = Require:::pakEnv())
-
-  pkgs <- c("reproducible (>= 3.1.1.9054)", "terra (> 1.5.0)", "ggplot2")
-  # replicate pakInstallFiltered's >= pinning step (R/pak.R ~3275)
-  m <- get0("pakResolvedVersionMap", envir = Require:::pakEnv(), inherits = FALSE)
-  whGE <- grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) &
-          !grepl("@", pkgs) & !Require:::isGH(pkgs)
-  for (.k in which(whGE)) {
-    .nm <- Require:::extractPkgName(pkgs[.k]); .v <- unname(m[.nm])
-    if (!is.na(.v) && nzchar(.v)) pkgs[.k] <- paste0(.nm, "@", .v)
-  }
+  m <- c(reproducible = "3.1.1.9054", terra = "1.9-27")
+  pkgs <- Require:::pinGEToResolved(c("reproducible (>= 3.1.1.9054)", "terra (> 1.5.0)", "ggplot2",
+                                      "somePkg (>= 1.0)"), m)
   testthat::expect_identical(pkgs[1], "reproducible@3.1.1.9054")
   testthat::expect_identical(pkgs[2], "terra@1.9-27")
   testthat::expect_identical(pkgs[3], "ggplot2")            # no constraint -> untouched
   # a package absent from the resolved map keeps its constraint (falls through to strip)
-  pkgs2 <- "somePkg (>= 1.0)"
-  whGE2 <- grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs2) & !grepl("@", pkgs2)
-  v2 <- unname(m[Require:::extractPkgName(pkgs2)])
-  testthat::expect_true(is.na(v2))   # not pinned; downstream strip handles it
+  testthat::expect_identical(pkgs[4], "somePkg (>= 1.0)")
+})
+
+# A dependency's Remotes can make pak resolve a package from GitHub at a version
+# no repository has. LandR's `Remotes: PredictiveEcology/SpaDES.tools@development`
+# gave SpaDES.tools 2.3.0 while CRAN had 2.2.0; the CRAN ref
+# `SpaDES.tools (>= 2.1.1)` was pinned to `SpaDES.tools@2.3.0`, which pak could not
+# solve, so SpaDES.tools was never installed and LandR failed to build.
+test_that("a repository ref is not pinned to a version pak resolved from GitHub", {
+  pak_result <- data.frame(
+    ref     = c("PredictiveEcology/SpaDES.tools@development", "reproducible", "PredictiveEcology/LandR@development"),
+    type    = c("github", "standard", "github"),
+    package = c("SpaDES.tools", "reproducible", "LandR"),
+    version = c("2.3.0", "3.3.0", "1.2.0.9073"))
+  m <- Require:::pakRepoVersionMap(pak_result)
+  testthat::expect_identical(m, c(reproducible = "3.3.0"))
+  pkgs <- Require:::pinGEToResolved(c("SpaDES.tools (>= 2.1.1)", "reproducible (>= 3.0.0)"), m)
+  testthat::expect_identical(pkgs, c("SpaDES.tools (>= 2.1.1)", "reproducible@3.3.0"))
 })
 
 # ---------------------------------------------------------------------------
