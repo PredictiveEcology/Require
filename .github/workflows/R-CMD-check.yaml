@@ -32,6 +32,9 @@ jobs:
     uses: PredictiveEcology/actions/.github/workflows/R-CMD-check.yaml@main
     secrets: inherit
     with:
+      # A merge into development runs only ubuntu-latest (release): the code already
+      # passed the full matrix on its pull request. Saves runners.
+      reduced-matrix-on-push-to: development
       ## `tools:::.check_packages` looks for stray files in the check dir.
       extra-env: |
         _R_CHECK_THINGS_IN_OTHER_DIRS_=true
