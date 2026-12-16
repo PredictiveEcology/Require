@@ -140,6 +140,29 @@ test_that("extractInstallFailures names each ref pak's solver could not resolve"
   expect_match(fails$reason_brief[2], "any::pryr: Can't find package called pryr", fixed = TRUE)
 })
 
+test_that("extractInstallFailures explains a source clash, not pak's self-conflict line", {
+  # pak 0.9.x for c("SpaDES.tools@2.3.0", "PredictiveEcology/LandR@development"),
+  # where LandR's Remotes ask for PredictiveEcology/SpaDES.tools@development
+  output <- c(
+    "Could not solve package dependencies:",
+    "* SpaDES.tools@2.3.0: Conflicts with SpaDES.tools@2.3.0",
+    "* PredictiveEcology/LandR@development:",
+    "  * Can't install dependency PredictiveEcology/SpaDES.tools@development (>= 2.1.1)",
+    "* PredictiveEcology/SpaDES.tools@development: Conflicts with SpaDES.tools@2.3.0")
+  fails <- Require:::extractInstallFailures(output)
+  expect_setequal(fails$package, c("SpaDES.tools", "LandR"))
+  st <- fails[package == "SpaDES.tools"]
+  expect_equal(st$reason_brief,
+    "pak could not resolve PredictiveEcology/SpaDES.tools@development: Conflicts with SpaDES.tools@2.3.0")
+  expect_match(fails[package == "LandR"]$reason_brief,
+               "Can't install dependency PredictiveEcology/SpaDES.tools@development", fixed = TRUE)
+
+  # a ref whose only reason is a self-conflict still gets a row
+  fails2 <- Require:::extractInstallFailures(output[1:2])
+  expect_equal(fails2$package, "SpaDES.tools")
+  expect_equal(fails2$reason_type, "unresolvable")
+})
+
 test_that("pakConditionLog synthesizes Failed-to-build anchor for missing GitHub branch", {
   # The dep-resolution failure has NO package_build_error parent, so the
   # build-error walk returns nothing. The fallback path must produce a

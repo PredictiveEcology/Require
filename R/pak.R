@@ -3070,26 +3070,53 @@ extractInstallFailures <- function(output) {
       reason_detail = detail)
   }
 
-  # pak's solver failure: "Could not solve package dependencies:" then one
-  # "* <ref>: <reason>" line per ref it could not resolve, e.g.
-  #   * fpCompare@9.9.9: Conflicts with PredictiveEcology/fpCompare
-  # Only for packages with no more specific reason above (e.g. a missing
-  # GitHub branch, whose solver line is "pkgdepends resolution error").
+  # pak's solver failure: "Could not solve package dependencies:" then, per
+  # ref, "* <ref>: <reason>" or "* <ref>:" followed by indented
+  # "  * <reason>" lines. A clash between two sources of one package reads
+  #   * SpaDES.tools@2.3.0: Conflicts with SpaDES.tools@2.3.0
+  #   * PredictiveEcology/SpaDES.tools@development: Conflicts with SpaDES.tools@2.3.0
+  # A ref "conflicting with" itself says nothing, so those reasons are dropped,
+  # and so is the mirror image of a conflict already listed. Rows only for
+  # packages with no more specific reason above (e.g. a missing GitHub branch).
   explained <- vapply(results, `[[`, character(1), "package")
   solveIdx <- grep("Could not solve package dependencies", lines, fixed = TRUE)
+  entries <- list()
   for (i in solveIdx) {
     j <- i + 1L
-    while (j <= length(lines) && grepl("^\\s*\\* \\S+: ", lines[j])) {
-      ref <- sub("^\\s*\\* (\\S+): .*$", "\\1", lines[j])
-      pkg <- pakRefToBareName(ref)
+    while (j <= length(lines)) {
+      if (grepl("^\\* \\S+:", lines[j])) {
+        ref <- sub("^\\* (\\S+):.*$", "\\1", lines[j])
+        why <- trimws(sub("^\\* \\S+:", "", lines[j]))
+        entries[[length(entries) + 1L]] <- list(ref = ref, why = why[nzchar(why)])
+      } else if (grepl("^\\s+\\* ", lines[j]) && length(entries)) {
+        k <- length(entries)
+        entries[[k]]$why <- c(entries[[k]]$why, sub("^\\s+\\* ", "", lines[j]))
+      } else break
       j <- j + 1L
-      if (pkg %in% explained) next
-      results[[length(results) + 1]] <- list(
-        package = pkg, reason_type = "unresolvable",
-        reason_brief = paste0("pak could not resolve ", ref, ": ",
-                              sub("^\\s*\\* \\S+: ", "", lines[j - 1L])),
-        reason_detail = lines[j - 1L])
     }
+  }
+  pairs <- character(0)
+  byPkg <- list()
+  selfOnly <- list()  # pak's words, for a package with nothing better
+  for (e in entries) {
+    pkg <- pakRefToBareName(e$ref)
+    why <- setdiff(unique(e$why), paste("Conflicts with", e$ref))
+    other <- sub("^Conflicts with ", "", why)
+    isConf <- startsWith(why, "Conflicts with ")
+    mirror <- isConf & paste(other, e$ref) %in% pairs
+    pairs <- c(pairs, paste(e$ref, other[isConf]))
+    why <- why[!mirror]
+    if (length(why))
+      byPkg[[pkg]] <- c(byPkg[[pkg]], paste0(e$ref, ": ", paste(why, collapse = "; ")))
+    else if (length(e$why))
+      selfOnly[[pkg]] <- paste0(e$ref, ": ", paste(unique(e$why), collapse = "; "))
+  }
+  for (pkg in setdiff(names(selfOnly), names(byPkg))) byPkg[[pkg]] <- selfOnly[[pkg]]
+  for (pkg in setdiff(names(byPkg), explained)) {
+    results[[length(results) + 1]] <- list(
+      package = pkg, reason_type = "unresolvable",
+      reason_brief = paste0("pak could not resolve ", paste(byPkg[[pkg]], collapse = "; ")),
+      reason_detail = paste(byPkg[[pkg]], collapse = "\n"))
   }
 
   if (!length(results)) return(empty)
