@@ -767,6 +767,44 @@ pakVersionMap <- function(pak_result, pinRefs = character()) {
   setNames(as.character(pak_result$version), pak_result$package)
 }
 
+# Named vector package -> version from pak's rows for repository packages only
+# (CRAN, Bioconductor, r-universe: types standard/cran/bioc). A `pkg@version`
+# ref is a repository version, so only these may be used to pin one; a version
+# pak took from a GitHub row (e.g. a dependency's Remotes `@development`) may
+# exist on no repository.
+pakRepoVersionMap <- function(pak_result) {
+  if (is.null(pak_result$type)) return(character())
+  isRepo <- pak_result$type %in% c("standard", "cran", "bioc")
+  setNames(as.character(pak_result$version[isRepo]), pak_result$package[isRepo])
+}
+
+# Pin each `>=` / `>` (or `(HEAD)`) repository ref in `pkgs` to a repository
+# version that meets it: the one pak resolved for it from a repository
+# (`repoVerMap`, from pakRepoVersionMap()), else the newest one in `repoAvail`
+# (available.packagesCached()) that meets the requirement. `pkg (>= 1.0)` ->
+# `pkg@1.2`. The second is needed when pak's solve took the package from GitHub
+# (a dependency's Remotes) although a repository has a version that is enough.
+# GitHub refs, refs already carrying an `@`, and packages no repository version
+# meets are returned unchanged; the caller strips their constraint.
+pinGEToResolved <- function(pkgs, repoVerMap, isHEADcran = rep(FALSE, length(pkgs)),
+                            repoAvail = NULL) {
+  whGE <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
+          !grepl("@", pkgs) & !isGH(pkgs)
+  for (.k in which(whGE)) {
+    .nm <- extractPkgName(pkgs[.k])
+    .v  <- if (length(repoVerMap)) unname(repoVerMap[.nm]) else NA_character_
+    if ((is.na(.v) || !nzchar(.v)) && NROW(repoAvail)) {
+      .cand <- repoAvail$Version[repoAvail$Package == .nm]
+      if (!isHEADcran[.k])
+        .cand <- .cand[compareVersion2(.cand, extractVersionNumber(pkgs[.k]),
+                                       extractInequality(pkgs[.k])) %in% TRUE]
+      .v <- if (length(.cand)) .cand[order(package_version(.cand), decreasing = TRUE)][1L] else NA
+    }
+    if (!is.na(.v) && nzchar(.v)) pkgs[.k] <- paste0(.nm, "@", .v)
+  }
+  pkgs
+}
+
 # Which of two refs pak reports as conflicting to keep. A GitHub ref beats a
 # plain CRAN name or a `pkg@version` pin (no `owner/`, so not GitHub); between
 # two GitHub refs an explicit `@<sha>` pin (the user's request) beats a
@@ -2572,6 +2610,7 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
     assign("pakResolvedVersionMap",
            pakVersionMap(pak_result, shaPinRefs),
            envir = pakEnv())
+    assign("pakResolvedRepoVersionMap", pakRepoVersionMap(pak_result), envir = pakEnv())
     assign("pakDepGraph", pakHardDepGraph(pak_result), envir = pakEnv())
     if (!is.null(getOption("Require.cloneFrom")) && !isFALSE(getOption("Require.cloneFrom"))) {
       assign("pakResolvedShaMap", pakResolvedShaMap(pak_result), envir = pakEnv())
@@ -3768,21 +3807,26 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # -- so an installed-but-insufficient version is KEPT, not upgraded (e.g.
   # `Install("reproducible (>= 3.1.1.9054)")` kept the installed 3.1.1 even
   # though 3.1.1.9054 was available). Pin instead to the version pak resolved
-  # for this package (pakResolvedVersionMap, set by pakDepsToPkgDT): an exact
+  # for this package (pakResolvedRepoVersionMap, set by pakDepsToPkgDT): an exact
   # `pkg@<version>` ref forces pak to install that version regardless of the
   # upgrade flag, which is what `pak::pak("pkg")` does. The `@` also keeps the
   # `any::` prefix off below (isCRANlike excludes `@`). Falls through to the
   # plain strip when no resolved version is known (e.g. per-package fallback).
-  pakResolvedVerMap <- get0("pakResolvedVersionMap", envir = pakEnv(), inherits = FALSE)
-  if (!is.null(pakResolvedVerMap)) {
-    whGE <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
-            !grepl("@", pkgs) & !isGH(pkgs)
-    for (.k in which(whGE)) {
-      .nm <- extractPkgName(pkgs[.k])
-      .v  <- unname(pakResolvedVerMap[.nm])
-      if (!is.na(.v) && nzchar(.v)) pkgs[.k] <- paste0(.nm, "@", .v)
-    }
-  }
+  # Only a repository version is used: pak reads `pkg@X` as a repository
+  # version, so pinning to a version it took from a GitHub Remotes ref
+  # (SpaDES.tools 2.3.0 from LandR's `@development`, with 2.2.0 on CRAN and
+  # CRAN the only repository) gave a ref pak could not solve, and the package
+  # was never installed. When pak
+  # took the package from GitHub, the newest repository version that meets the
+  # requirement is used instead; if none does, the GitHub version is needed and
+  # the ref is left for the strip below.
+  repoVerMap <- get0("pakResolvedRepoVersionMap", envir = pakEnv(), inherits = FALSE)
+  needAvail <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
+               !grepl("@", pkgs) & !isGH(pkgs) & !extractPkgName(pkgs) %in% names(repoVerMap)
+  repoAvail <- if (any(needAvail))
+    tryCatch(available.packagesCached(repos, purge = FALSE, verbose = verbose),
+             error = function(e) NULL)
+  pkgs <- pinGEToResolved(pkgs, repoVerMap, isHEADcran, repoAvail)
 
   # >= version: strip any remaining (unresolved) constraint. Since Require already
   # checked the installed version does NOT satisfy >=, installing the latest satisfies it.
