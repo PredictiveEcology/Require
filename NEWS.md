@@ -1,5 +1,9 @@
 # Require (development version)
 
+* Under `R CMD check`, `Require()` no longer copies pak into the check folder when pak can be loaded from another library on `.libPaths()`. Elsewhere pak is still copied into the project library. Under `R CMD check` of a package whose examples call `Require()`, that copy left a `pak` folder in the check directory, which CRAN reports as a NOTE (SpaDES.core).
+
+* A test of cloning compiled packages failed on macOS arm64 (CRAN's r-oldrel-macos-arm64 ERROR for 2.2.0) because its "other platform" was that Mac's own platform.
+
 * The message "N user-requested package(s) absent from batch resolution (cascade casualties of an unrelated conflict)" is now shown only at `verbose = 2`, reworded as "resolving N package(s) individually after a conflict between package sources". It is routine, not an error, and was repeated on every call that reused the cached dependency solve (e.g. each `simInit()`).
 
 * A package requested from CRAN with a minimum version (`SpaDES.tools (>= 2.1.1)`) is installed from CRAN again when CRAN has a version that meets it, even if another package's `Remotes` points at a GitHub branch with a newer version (LandR and `PredictiveEcology/SpaDES.tools@development`). Require used to pin the CRAN request to the GitHub version (`SpaDES.tools@2.3.0`), which the repositories in use did not have (CRAN alone; r-universe has 2.3.0), so the package was silently not installed and its dependents failed to build. GitHub is still used when no repository version meets the requirement.

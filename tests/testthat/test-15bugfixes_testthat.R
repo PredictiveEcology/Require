@@ -903,6 +903,21 @@ test_that("clonablePackages() never offers pak/callr/processx/cli for cloning", 
   expect_identical(out, "tinyCloneKeep")
 })
 
+test_that("ensurePakInProjectLib() does not copy pak into an R CMD check folder", {
+  # Under R CMD check the project lib is the <pkg>.Rcheck folder; a pak/
+  # copied there is a NOTE ("non-standard things in the check directory").
+  skip_if_not(nzchar(system.file(package = "pak")))
+  projLib <- file.path(withr::local_tempdir(), "fakePkg.Rcheck")
+  dir.create(projLib)
+  withr::local_libpaths(c(projLib, .libPaths()))
+  withr::local_envvar(`_R_CHECK_PACKAGE_NAME_` = "fakePkg")
+  expect_true(Require:::.isRcheckLib(projLib))
+  expect_true(Require:::ensurePakInProjectLib(projLib, verbose = -1))
+  expect_false(dir.exists(file.path(projLib, "pak")))
+  withr::local_envvar(`_R_CHECK_PACKAGE_NAME_` = "otherPkg")
+  expect_false(Require:::.isRcheckLib(projLib))
+})
+
 test_that("Require.forcePakReinstall = TRUE forces reinstall even when pak is in projLib", {
   # When the user explicitly opts in via Require.forcePakReinstall (escape
   # hatch for "pak files in projLib but secretly broken from a file-copy
