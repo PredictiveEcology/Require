@@ -1,5 +1,7 @@
 # Require (development version)
 
+* The message "N user-requested package(s) absent from batch resolution (cascade casualties of an unrelated conflict)" is now shown only at `verbose = 2`, reworded as "resolving N package(s) individually after a conflict between package sources". It is routine, not an error, and was repeated on every call that reused the cached dependency solve (e.g. each `simInit()`).
+
 * A package requested from CRAN with a minimum version (`SpaDES.tools (>= 2.1.1)`) is installed from CRAN again when CRAN has a version that meets it, even if another package's `Remotes` points at a GitHub branch with a newer version (LandR and `PredictiveEcology/SpaDES.tools@development`). Require used to pin the CRAN request to the GitHub version (`SpaDES.tools@2.3.0`), which the repositories in use did not have (CRAN alone; r-universe has 2.3.0), so the package was silently not installed and its dependents failed to build. GitHub is still used when no repository version meets the requirement.
 
 * When pak cannot resolve a package (e.g. a version that does not exist), the install summary now names the package and gives pak's reason, instead of "pak did not emit a per-package error".

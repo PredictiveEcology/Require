@@ -1787,6 +1787,28 @@ test_that("pakDepsToPkgDT closure guard re-resolves a user CRAN pkg dropped from
 
   testthat::expect_true("gargle" %in% pkgDT$Package,
     info = "closure guard must pull a dropped user CRAN package's transitive deps into the plan")
+
+  # Routine, so silent at verbose = 1 (it repeated on every simInit()); shown at 2.
+  guardMsgs <- function(v) {
+    msgs <- character()
+    withr::with_envvar(c(R_REQUIRE_CACHE = tempfile("reqcache")), {
+      withCallingHandlers(
+        testthat::with_mocked_bindings(
+          pakDepsResolve   = fake_resolve,
+          pakPkgDepsCached = fake_pkgdepscached,
+          Require:::pakDepsToPkgDT(packages,
+                                   which = c("Imports", "Depends", "LinkingTo"),
+                                   libPaths = .libPaths(), standAlone = FALSE,
+                                   verbose = v, purge = TRUE)),
+        message = function(m) {
+          msgs <<- c(msgs, conditionMessage(m))
+          invokeRestart("muffleMessage")
+        })
+    })
+    grep("individually after a conflict", msgs, value = TRUE)
+  }
+  testthat::expect_length(guardMsgs(1), 0)
+  testthat::expect_match(guardMsgs(2), "resolving 1 package\\(s\\) individually.*googledrive")
 })
 
 # ---------------------------------------------------------------------------

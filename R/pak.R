@@ -2385,11 +2385,13 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   if (length(userCRANrefs)) {
     missingUser <- setdiff(unique(extractPkgName(userCRANrefs)), pak_result$package)
     if (length(missingUser)) {
-      messageVerbose("Require/pak: ", length(missingUser), " user-requested package(s) ",
-                     "absent from batch resolution (cascade casualties of an unrelated ",
-                     "conflict); resolving their dependency subtrees individually: ",
+      ## verboseLevel 2: this is routine, not an error. The batch result is cached,
+      ## so at level 1 it was printed again on every call (e.g. each simInit()).
+      messageVerbose("Require/pak: resolving ", length(missingUser), " package(s) ",
+                     "individually after a conflict between package sources ",
+                     "(e.g. CRAN and a GitHub Remotes ref): ",
                      paste(missingUser, collapse = ", "),
-                     verbose = verbose, verboseLevel = 1)
+                     verbose = verbose, verboseLevel = 2)
       missingRefs <- trimVersionNumber(
         userCRANrefs[match(missingUser, extractPkgName(userCRANrefs))])
       extra <- lapply(missingRefs, function(q)
