@@ -10,7 +10,7 @@
 |collate  |en_US.UTF-8                                            |
 |ctype    |en_US.UTF-8                                            |
 |tz       |America/Vancouver                                      |
-|date     |2026-12-07                                             |
+|date     |2026-12-17                                             |
 |pandoc   |3.1.3 @ /usr/bin/pandoc                                |
 |quarto   |1.7.32 @ /usr/lib/rstudio-server/bin/quarto/bin/quarto |
 
@@ -18,7 +18,7 @@
 
 |package    |old      |new      |Δ  |
 |:----------|:--------|:--------|:--|
-|Require    |2.1.1    |2.2.0    |*  |
+|Require    |2.2.0    |2.2.1    |*  |
 |callr      |3.8.0    |3.8.0    |   |
 |data.table |1.18.6.1 |1.18.6.1 |   |
 |otel       |0.3.0    |0.3.0    |   |
@@ -26,7 +26,6 @@
 |processx   |3.10.0   |3.10.0   |   |
 |ps         |1.9.3    |1.9.3    |   |
 |R6         |2.6.1    |2.6.1    |   |
-|sys        |3.4.3    |NA       |*  |
 
 # Revdeps
 
@@ -34,5 +33,5 @@
 
 |package     |version |error |warning |note |
 |:-----------|:-------|:-----|:-------|:----|
-|SpaDES.core |3.2.1   |      |        |     |
+|SpaDES.core |3.3.0   |      |        |     |
 
