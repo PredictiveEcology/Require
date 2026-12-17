@@ -53,6 +53,7 @@ UI
 alphanumerics
 apCachedCols
 arg
+arm64
 behavior
 bioc
 bugfix
@@ -80,6 +81,7 @@ else's
 env
 errored
 filesystem
+forestInputs
 fpCompare
 fs
 gcc
@@ -97,11 +99,13 @@ libPaths
 libcurl
 libuv1
 lockfile
+macos
 memoisation
 mgcv
 misrouted
 mtime
 nrvtools
+oldrel
 packagemanager
 pak
 pak's
