@@ -195,7 +195,7 @@ test_that("canClone takes a compiled copy only if built for this platform, and n
   f <- file.path(lib, "saysYesButPure", "DESCRIPTION")
   writeLines(sub("^NeedsCompilation: no$", "NeedsCompilation: yes", readLines(f)), f)
   fakeBuild("compHere", R.version$platform)
-  fakeBuild("compElsewhere", "aarch64-apple-darwin20")
+  fakeBuild("compElsewhere", paste0(R.version$platform, "-elsewhere"))
   ip <- installed.packages(lib, fields = c("Built", "NeedsCompilation"), noCache = TRUE)
   local_mocked_bindings(isWindows = function() FALSE, .package = "Require")
   expect_identical(sort(rownames(Require:::canClone(ip))), c("compHere", "pure", "saysYesButPure"))

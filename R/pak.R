@@ -3310,6 +3310,14 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 # isn't). normalizePath the comparison so trailing-slash / 8.3-shortname
 # differences on Windows don't cause false negatives.
 # ---------------------------------------------------------------------------
+# TRUE if lib is the library R CMD check installed the package under check
+# into (<pkg>.Rcheck).
+.isRcheckLib <- function(lib) {
+  pkg <- Sys.getenv("_R_CHECK_PACKAGE_NAME_")
+  nzchar(pkg) && identical(basename(normalizePath(lib, mustWork = FALSE)),
+                           paste0(pkg, ".Rcheck"))
+}
+
 .isSessionLibPath <- function(path) {
   if (!length(path) || !nzchar(path[1])) return(FALSE)
   np <- tryCatch(normalizePath(path[1], winslash = "/", mustWork = FALSE),
@@ -3378,6 +3386,13 @@ ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
   pakPath <- suppressWarnings(tryCatch(
     find.package("pak", lib.loc = projLib, quiet = TRUE),
     error = function(e) character(0)))
+  ## Under R CMD check, projLib is the <pkg>.Rcheck folder, and a pak/ copied
+  ## there is a NOTE ("non-standard things in the check directory"). Leave it
+  ## out when pak is reachable from another .libPaths() entry.
+  if (!length(pakPath) && .isRcheckLib(projLib))
+    pakPath <- suppressWarnings(tryCatch(
+      find.package("pak", lib.loc = .libPaths(), quiet = TRUE),
+      error = function(e) character(0)))
 
   forceReinstall <- isTRUE(getOption("Require.forcePakReinstall", FALSE))
   reason <- .pakNeedsReinstall(pakPath, forceReinstall = forceReinstall)
