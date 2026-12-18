@@ -16,7 +16,7 @@ editor_options:
 <!-- badges start -->
 [![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/Require)](https://cran.r-project.org/package=Require)
 [![CRAN Downloads](https://cranlogs.r-pkg.org/badges/grand-total/Require)](https://cran.r-project.org/package=Require)
-[![R build status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/Require/actions)
+[![R build status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/Require/actions)
 <!-- badges: end -->
 
 `Require` is a single package that combines features of `base::install.packages`, `base::library`, `base::require`, as well as `pak::pkg_install`, `remotes::install_github`, and `versions::install_version`, plus the snapshotting capabilities of `renv`. It takes its name from the idea that a user could simply have one line like this:
@@ -125,7 +125,7 @@ See updates from latest [CRAN](https://cran.r-project.org/package=Require) and [
 
 ### Current release
 
-[![R build status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
+[![R build status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
 [![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from CRAN:**
@@ -147,7 +147,7 @@ remotes::install_github("PredictiveEcology/Require")
 
 ### Development version
 
-[![R build status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=development)](https://github.com/PredictiveEcology/Require/actions)
+[![R build status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg?branch=development)](https://github.com/PredictiveEcology/Require/actions)
 [![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/development/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from r-universe:**

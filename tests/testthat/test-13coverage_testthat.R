@@ -19,13 +19,13 @@ test_that("environment variables set Require options' startup values", {
   testthat::expect_identical(Require:::requireOptionEnvVar("Require.forcePakReinstall"),
                              "R_REQUIRE_FORCE_PAK_REINSTALL")
   withr::local_envvar(R_REQUIRE_CLONE_FROM = "false", R_REQUIRE_VERBOSE = "2",
-                      R_REQUIRE_INSTALL_PACKAGES_SYS = "0", R_REQUIRE_OTHER_PKGS = "a, b",
+                      R_REQUIRE_DOWNLOAD_TIMEOUT = "60", R_REQUIRE_OTHER_PKGS = "a, b",
                       R_REQUIRE_PACKAGE_VERSION_FILE = "pv.txt", R_REQUIRE_PKG_CACHE = "",
                       R_REQUIRE_CACHE_PKG_DIR = "ignored")
   ro <- RequireOptions()
   testthat::expect_identical(ro[["Require.cloneFrom"]], FALSE)
   testthat::expect_identical(ro[["Require.verbose"]], 2)
-  testthat::expect_identical(ro[["Require.installPackagesSys"]], 0L)
+  testthat::expect_identical(ro[["Require.downloadTimeout"]], 60L)
   testthat::expect_identical(ro[["Require.otherPkgs"]], c("a", "b"))
   testthat::expect_identical(ro[["Require.packageVersionFile"]], "pv.txt")
   testthat::expect_identical(ro[["Require.cachePkgDir"]], "default")   # has R_REQUIRE_PKG_CACHE instead

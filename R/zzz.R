@@ -85,10 +85,6 @@ envPkgCreate()
   #   }
   # }
   .RequireDependencies <<- RequireDependencies()
-  if (!isTRUE("pak" %in% .RequireDependencies)) {
-    .RequireDependencies <<- c("Require", "callr", "data.table (>= 1.10.4)", "methods", "pak",
-                              "processx", "tools", "utils")
-  }
   .RequireDependenciesNoBase <<- extractPkgName(setdiff(.RequireDependencies, .basePkgs))
 
   ## Ensure Require's bookkeeping dir exists at load time. (Note: this is

@@ -1,40 +1,37 @@
 ## Release information
 
-Require 2.2.0 makes `pak` the only install path: the older path built on
-`install.packages()` is removed, so a single resolver and installer handles
-every request. The minimum R version rises to 4.3, the oldest version its
-checks run on, and ten packages that nothing in the code or tests used are
-dropped from Suggests. The rest is bug fixes found by a large expansion of the
-unit tests; they are listed in NEWS.md.
+This is a quick update, 9 days after 2.2.0, to fix the ERROR on
+r-oldrel-macos-arm64. One test used `aarch64-apple-darwin20` as an example of
+"a platform other than this one"; on that machine it is this one, so the test
+failed and no 2.2.0 binary was built there. That also gives the reverse
+dependency SpaDES.core an ERROR on that platform ("Require unsuitable
+version"). The test now uses a platform name that cannot match.
+
+It also fixes a NOTE that Require caused in SpaDES.core's check on
+r-devel-linux-x86_64-fedora-gcc ("non-standard things in the check directory:
+'pak'"): under `R CMD check`, Require no longer copies 'pak' into the check
+directory. The other changes are small bug fixes, listed in NEWS.md.
 
 ## Test environments
 
 * Ubuntu 24.04, R 4.6.1 (local, `R CMD check --as-cran` on the built tarball,
   with `NOT_CRAN` unset)
-* win-builder: R-devel (2026-11-17 r90926), R 4.6.2 (release), R 4.5.3 (oldrelease)
-* R-hub: macOS R 4.6.2 on x86_64 and arm64; macOS R 4.5.3; Windows R 4.6.2
-* GitHub Actions: Ubuntu and Windows from R-devel to R 4.3, macOS release, plus
-  a run with dependencies installed into a library of their own
+* win-builder: R-devel (2026-12-16 r91107), R 4.6.2 (release), R 4.5.3 (oldrelease)
+* R-hub: macOS arm64 R 4.5.3 (aarch64-apple-darwin20, the platform of the
+  ERROR), macOS arm64 R 4.6.2, Windows R 4.6.2
+* GitHub Actions: Ubuntu and Windows from R-devel to R 4.3, macOS release
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+0 errors | 0 warnings | 0 notes
 
-The note came from the win-builder R-oldrelease (R 4.5.3) run, under "checking
-CRAN incoming feasibility":
-
-    Found the following (possibly) invalid URLs:
-      URL: https://stackoverflow.com/a/36873741/3890027
-        From: man/setLibPaths.Rd
-        Status: 403
-        Message: Forbidden
-
-Stack Overflow returns 403 to non-browser clients; the link is valid. No other
-platform reported it. It was also reported, and explained, for 2.1.1.
+A first win-builder R-oldrelease run gave one NOTE: ORCID and Stack Overflow
+links answered the URL check with 403. Those links are removed from the help
+pages; the ORCID iDs remain in DESCRIPTION.
 
 ## Downstream dependencies
 
-One reverse dependency on CRAN: SpaDES.core 3.2.1.
+One reverse dependency on CRAN: SpaDES.core 3.3.0.
 
-revdepcheck: 0 new problems, 0 packages failed to check. SpaDES.core 3.2.1
-checks with status OK against both Require 2.1.1 and this version.
+revdepcheck: 0 new problems, 0 packages failed to check. SpaDES.core 3.3.0
+checks with status OK against both Require 2.2.0 and this version.

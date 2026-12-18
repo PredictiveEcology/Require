@@ -767,6 +767,44 @@ pakVersionMap <- function(pak_result, pinRefs = character()) {
   setNames(as.character(pak_result$version), pak_result$package)
 }
 
+# Named vector package -> version from pak's rows for repository packages only
+# (CRAN, Bioconductor, r-universe: types standard/cran/bioc). A `pkg@version`
+# ref is a repository version, so only these may be used to pin one; a version
+# pak took from a GitHub row (e.g. a dependency's Remotes `@development`) may
+# exist on no repository.
+pakRepoVersionMap <- function(pak_result) {
+  if (is.null(pak_result$type)) return(character())
+  isRepo <- pak_result$type %in% c("standard", "cran", "bioc")
+  setNames(as.character(pak_result$version[isRepo]), pak_result$package[isRepo])
+}
+
+# Pin each `>=` / `>` (or `(HEAD)`) repository ref in `pkgs` to a repository
+# version that meets it: the one pak resolved for it from a repository
+# (`repoVerMap`, from pakRepoVersionMap()), else the newest one in `repoAvail`
+# (available.packagesCached()) that meets the requirement. `pkg (>= 1.0)` ->
+# `pkg@1.2`. The second is needed when pak's solve took the package from GitHub
+# (a dependency's Remotes) although a repository has a version that is enough.
+# GitHub refs, refs already carrying an `@`, and packages no repository version
+# meets are returned unchanged; the caller strips their constraint.
+pinGEToResolved <- function(pkgs, repoVerMap, isHEADcran = rep(FALSE, length(pkgs)),
+                            repoAvail = NULL) {
+  whGE <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
+          !grepl("@", pkgs) & !isGH(pkgs)
+  for (.k in which(whGE)) {
+    .nm <- extractPkgName(pkgs[.k])
+    .v  <- if (length(repoVerMap)) unname(repoVerMap[.nm]) else NA_character_
+    if ((is.na(.v) || !nzchar(.v)) && NROW(repoAvail)) {
+      .cand <- repoAvail$Version[repoAvail$Package == .nm]
+      if (!isHEADcran[.k])
+        .cand <- .cand[compareVersion2(.cand, extractVersionNumber(pkgs[.k]),
+                                       extractInequality(pkgs[.k])) %in% TRUE]
+      .v <- if (length(.cand)) .cand[order(package_version(.cand), decreasing = TRUE)][1L] else NA
+    }
+    if (!is.na(.v) && nzchar(.v)) pkgs[.k] <- paste0(.nm, "@", .v)
+  }
+  pkgs
+}
+
 # Which of two refs pak reports as conflicting to keep. A GitHub ref beats a
 # plain CRAN name or a `pkg@version` pin (no `owner/`, so not GitHub); between
 # two GitHub refs an explicit `@<sha>` pin (the user's request) beats a
@@ -1493,6 +1531,61 @@ pakCheckGHversionOK <- function(pkg, verbose = getOption("Require.verbose")) {
   vers <- extractVersionNumber(filenames = basename(dl$fulltarget))
   isOK <- compareVersion2(vers, versionSpec = pkgDT$versionSpec, inequality = pkgDT$inequality)
   isOK
+}
+
+# Step 2b of pakDepsToPkgDT(), on its own so it can be tested: set the `ref`
+# of each row of `all_reqs` (one per dependency requirement) to the form
+# pakInstallFiltered() should install it from. Modifies and returns `all_reqs`.
+normalizeDepRefs <- function(all_reqs, userCRANpkgs, pak_result, ghRef,
+                             verbose = getOption("Require.verbose")) {
+  # User-requested CRAN packages: normalize ref to plain name -- unless a
+  # dependent's Remotes gave a GitHub ref and CRAN's current version cannot
+  # meet the strictest requirement on the package (e.g. "reproducible" asked
+  # for, and forestInputs needs reproducible (>= 3.3.0.9001) from
+  # PredictiveEcology/reproducible@development). Normalizing that row sent pak
+  # to CRAN for a version only GitHub has, so it was never installed.
+  keepRemotesGH <- remotesNeededOverCRAN(all_reqs, userCRANpkgs, verbose)
+  all_reqs[package %in% setdiff(userCRANpkgs, keepRemotesGH), ref := package]
+  # pak-resolved CRAN packages: also normalize (covers transitive CRAN deps)
+  if (!is.null(pak_result)) {
+    pakResDT <- tryCatch(as.data.table(pak_result), error = function(e) NULL)
+    if (!is.null(pakResDT) && all(c("package", "type") %in% names(pakResDT))) {
+      refNorm <- unique(pakResDT[, .(package, src_type = type)])
+      refNorm <- refNorm[order(!(src_type %in% c("cran", "standard")))]
+      refNorm <- refNorm[!duplicated(package)]
+      cran_pkgs <- refNorm[src_type %in% c("cran", "standard"), package]
+      ## not those kept on GitHub above: pak can list one as CRAN when part of the
+      ## list was resolved package by package (e.g. with a binary repo first in repos)
+      all_reqs[package %in% setdiff(cran_pkgs, keepRemotesGH), ref := package]
+    }
+  }
+  # (3) Packages the user requested as a GitHub ref -> that ref, for the same
+  # reason as plainRefsToGitHub() above: a dependent's constraint written as
+  # a plain CRAN row (e.g. "SpaDES.tools (>= 2.1.1)") would displace it.
+  if (length(ghRef))
+    all_reqs[package %in% names(ghRef), ref := ghRef[package]]
+  all_reqs
+}
+
+# Of the packages the user asked for from CRAN (`userCRANpkgs`), those that a
+# dependent's Remotes resolves from GitHub (a GitHub `ref` in `all_reqs`) and
+# whose strictest requirement in `all_reqs` the current CRAN version does not
+# meet. These keep the GitHub ref; the rest go back to CRAN. If CRAN's
+# versions cannot be read, none are kept (the previous behaviour).
+remotesNeededOverCRAN <- function(all_reqs, userCRANpkgs, verbose = getOption("Require.verbose")) {
+  cand <- unique(all_reqs[package %in% userCRANpkgs & isGH(ref), package])
+  if (!length(cand)) return(character(0))
+  ap <- tryCatch(available.packagesCached(getOption("repos"), purge = FALSE, verbose = verbose),
+                 error = function(e) NULL)
+  if (is.null(ap) || !NROW(ap)) return(character(0))
+  needGH <- vapply(cand, function(p) {
+    reqs <- all_reqs[package == p & !is.na(op) & nzchar(op) & !is.na(version) & nzchar(version)]
+    if (!NROW(reqs)) return(FALSE)
+    cranV <- ap$Version[ap$Package == p]
+    if (!length(cranV)) return(TRUE) # not on CRAN at all
+    !any(vapply(cranV, function(v) all(compareVersion2(v, reqs$version, reqs$op) %in% TRUE), logical(1)))
+  }, logical(1))
+  cand[needGH]
 }
 
 # Build the conflict-table row for a "dependency conflict" case.
@@ -2292,11 +2385,13 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   if (length(userCRANrefs)) {
     missingUser <- setdiff(unique(extractPkgName(userCRANrefs)), pak_result$package)
     if (length(missingUser)) {
-      messageVerbose("Require/pak: ", length(missingUser), " user-requested package(s) ",
-                     "absent from batch resolution (cascade casualties of an unrelated ",
-                     "conflict); resolving their dependency subtrees individually: ",
+      ## verboseLevel 2: this is routine, not an error. The batch result is cached,
+      ## so at level 1 it was printed again on every call (e.g. each simInit()).
+      messageVerbose("Require/pak: resolving ", length(missingUser), " package(s) ",
+                     "individually after a conflict between package sources ",
+                     "(e.g. CRAN and a GitHub Remotes ref): ",
                      paste(missingUser, collapse = ", "),
-                     verbose = verbose, verboseLevel = 1)
+                     verbose = verbose, verboseLevel = 2)
       missingRefs <- trimVersionNumber(
         userCRANrefs[match(missingUser, extractPkgName(userCRANrefs))])
       extra <- lapply(missingRefs, function(q)
@@ -2339,26 +2434,8 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
   # (2) Packages pak resolved as type "cran"/"standard" -> also use plain name.
   # This ensures pakInstallFiltered passes "any::ggplot2" (not "tidyverse/ggplot2")
   # to pak::pak(), avoiding spurious CRAN/GitHub conflicts during the install step.
-  if (NROW(all_reqs)) {
-    # User-requested CRAN packages: unconditionally normalize ref to plain name
-    all_reqs[package %in% userCRANpkgs, ref := package]
-    # pak-resolved CRAN packages: also normalize (covers transitive CRAN deps)
-    if (!is.null(pak_result)) {
-      pakResDT <- tryCatch(as.data.table(pak_result), error = function(e) NULL)
-      if (!is.null(pakResDT) && all(c("package", "type") %in% names(pakResDT))) {
-        refNorm <- unique(pakResDT[, .(package, src_type = type)])
-        refNorm <- refNorm[order(!(src_type %in% c("cran", "standard")))]
-        refNorm <- refNorm[!duplicated(package)]
-        cran_pkgs <- refNorm[src_type %in% c("cran", "standard"), package]
-        all_reqs[package %in% cran_pkgs, ref := package]
-      }
-    }
-    # (3) Packages the user requested as a GitHub ref -> that ref, for the same
-    # reason as plainRefsToGitHub() above: a dependent's constraint written as
-    # a plain CRAN row (e.g. "SpaDES.tools (>= 2.1.1)") would displace it.
-    if (length(ghRef))
-      all_reqs[package %in% names(ghRef), ref := ghRef[package]]
-  }
+  if (NROW(all_reqs))
+    all_reqs <- normalizeDepRefs(all_reqs, userCRANpkgs, pak_result, ghRef, verbose)
 
   # 3. Build packageFullName from pak's ref + op + version
   if (NROW(all_reqs)) {
@@ -2535,6 +2612,7 @@ pakDepsToPkgDT <- function(packages, which, libPaths, standAlone, verbose,
     assign("pakResolvedVersionMap",
            pakVersionMap(pak_result, shaPinRefs),
            envir = pakEnv())
+    assign("pakResolvedRepoVersionMap", pakRepoVersionMap(pak_result), envir = pakEnv())
     assign("pakDepGraph", pakHardDepGraph(pak_result), envir = pakEnv())
     if (!is.null(getOption("Require.cloneFrom")) && !isFALSE(getOption("Require.cloneFrom"))) {
       assign("pakResolvedShaMap", pakResolvedShaMap(pak_result), envir = pakEnv())
@@ -2883,6 +2961,10 @@ extractMissingSysreqs <- function(output) {
 #                          "build-error"          generic "Failed to build"
 #                                                 with no ERROR: line we
 #                                                 could parse
+#                          "unresolvable"         pak's solver could not
+#                                                 resolve the ref ("Could
+#                                                 not solve package
+#                                                 dependencies")
 #                          "still-missing"        package wasn't in
 #                                                 project lib at the end
 #                                                 of all install passes,
@@ -3027,6 +3109,55 @@ extractInstallFailures <- function(output) {
       package = pkg, reason_type = "version-conflict",
       reason_brief = "version conflict in dep tree",
       reason_detail = detail)
+  }
+
+  # pak's solver failure: "Could not solve package dependencies:" then, per
+  # ref, "* <ref>: <reason>" or "* <ref>:" followed by indented
+  # "  * <reason>" lines. A clash between two sources of one package reads
+  #   * SpaDES.tools@2.3.0: Conflicts with SpaDES.tools@2.3.0
+  #   * PredictiveEcology/SpaDES.tools@development: Conflicts with SpaDES.tools@2.3.0
+  # A ref "conflicting with" itself says nothing, so those reasons are dropped,
+  # and so is the mirror image of a conflict already listed. Rows only for
+  # packages with no more specific reason above (e.g. a missing GitHub branch).
+  explained <- vapply(results, `[[`, character(1), "package")
+  solveIdx <- grep("Could not solve package dependencies", lines, fixed = TRUE)
+  entries <- list()
+  for (i in solveIdx) {
+    j <- i + 1L
+    while (j <= length(lines)) {
+      if (grepl("^\\* \\S+:", lines[j])) {
+        ref <- sub("^\\* (\\S+):.*$", "\\1", lines[j])
+        why <- trimws(sub("^\\* \\S+:", "", lines[j]))
+        entries[[length(entries) + 1L]] <- list(ref = ref, why = why[nzchar(why)])
+      } else if (grepl("^\\s+\\* ", lines[j]) && length(entries)) {
+        k <- length(entries)
+        entries[[k]]$why <- c(entries[[k]]$why, sub("^\\s+\\* ", "", lines[j]))
+      } else break
+      j <- j + 1L
+    }
+  }
+  pairs <- character(0)
+  byPkg <- list()
+  selfOnly <- list()  # pak's words, for a package with nothing better
+  for (e in entries) {
+    pkg <- pakRefToBareName(e$ref)
+    why <- setdiff(unique(e$why), paste("Conflicts with", e$ref))
+    other <- sub("^Conflicts with ", "", why)
+    isConf <- startsWith(why, "Conflicts with ")
+    mirror <- isConf & paste(other, e$ref) %in% pairs
+    pairs <- c(pairs, paste(e$ref, other[isConf]))
+    why <- why[!mirror]
+    if (length(why))
+      byPkg[[pkg]] <- c(byPkg[[pkg]], paste0(e$ref, ": ", paste(why, collapse = "; ")))
+    else if (length(e$why))
+      selfOnly[[pkg]] <- paste0(e$ref, ": ", paste(unique(e$why), collapse = "; "))
+  }
+  for (pkg in setdiff(names(selfOnly), names(byPkg))) byPkg[[pkg]] <- selfOnly[[pkg]]
+  for (pkg in setdiff(names(byPkg), explained)) {
+    results[[length(results) + 1]] <- list(
+      package = pkg, reason_type = "unresolvable",
+      reason_brief = paste0("pak could not resolve ", paste(byPkg[[pkg]], collapse = "; ")),
+      reason_detail = paste(byPkg[[pkg]], collapse = "\n"))
   }
 
   if (!length(results)) return(empty)
@@ -3179,6 +3310,14 @@ reportInstallFailures <- function(failures, missingPkgNames = character(0),
 # isn't). normalizePath the comparison so trailing-slash / 8.3-shortname
 # differences on Windows don't cause false negatives.
 # ---------------------------------------------------------------------------
+# TRUE if lib is the library R CMD check installed the package under check
+# into (<pkg>.Rcheck).
+.isRcheckLib <- function(lib) {
+  pkg <- Sys.getenv("_R_CHECK_PACKAGE_NAME_")
+  nzchar(pkg) && identical(basename(normalizePath(lib, mustWork = FALSE)),
+                           paste0(pkg, ".Rcheck"))
+}
+
 .isSessionLibPath <- function(path) {
   if (!length(path) || !nzchar(path[1])) return(FALSE)
   np <- tryCatch(normalizePath(path[1], winslash = "/", mustWork = FALSE),
@@ -3247,6 +3386,13 @@ ensurePakInProjectLib <- function(projLib, repos = getOption("repos"),
   pakPath <- suppressWarnings(tryCatch(
     find.package("pak", lib.loc = projLib, quiet = TRUE),
     error = function(e) character(0)))
+  ## Under R CMD check, projLib is the <pkg>.Rcheck folder, and a pak/ copied
+  ## there is a NOTE ("non-standard things in the check directory"). Leave it
+  ## out when pak is reachable from another .libPaths() entry.
+  if (!length(pakPath) && .isRcheckLib(projLib))
+    pakPath <- suppressWarnings(tryCatch(
+      find.package("pak", lib.loc = .libPaths(), quiet = TRUE),
+      error = function(e) character(0)))
 
   forceReinstall <- isTRUE(getOption("Require.forcePakReinstall", FALSE))
   reason <- .pakNeedsReinstall(pakPath, forceReinstall = forceReinstall)
@@ -3678,21 +3824,26 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # -- so an installed-but-insufficient version is KEPT, not upgraded (e.g.
   # `Install("reproducible (>= 3.1.1.9054)")` kept the installed 3.1.1 even
   # though 3.1.1.9054 was available). Pin instead to the version pak resolved
-  # for this package (pakResolvedVersionMap, set by pakDepsToPkgDT): an exact
+  # for this package (pakResolvedRepoVersionMap, set by pakDepsToPkgDT): an exact
   # `pkg@<version>` ref forces pak to install that version regardless of the
   # upgrade flag, which is what `pak::pak("pkg")` does. The `@` also keeps the
   # `any::` prefix off below (isCRANlike excludes `@`). Falls through to the
   # plain strip when no resolved version is known (e.g. per-package fallback).
-  pakResolvedVerMap <- get0("pakResolvedVersionMap", envir = pakEnv(), inherits = FALSE)
-  if (!is.null(pakResolvedVerMap)) {
-    whGE <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
-            !grepl("@", pkgs) & !isGH(pkgs)
-    for (.k in which(whGE)) {
-      .nm <- extractPkgName(pkgs[.k])
-      .v  <- unname(pakResolvedVerMap[.nm])
-      if (!is.na(.v) && nzchar(.v)) pkgs[.k] <- paste0(.nm, "@", .v)
-    }
-  }
+  # Only a repository version is used: pak reads `pkg@X` as a repository
+  # version, so pinning to a version it took from a GitHub Remotes ref
+  # (SpaDES.tools 2.3.0 from LandR's `@development`, with 2.2.0 on CRAN and
+  # CRAN the only repository) gave a ref pak could not solve, and the package
+  # was never installed. When pak
+  # took the package from GitHub, the newest repository version that meets the
+  # requirement is used instead; if none does, the GitHub version is needed and
+  # the ref is left for the strip below.
+  repoVerMap <- get0("pakResolvedRepoVersionMap", envir = pakEnv(), inherits = FALSE)
+  needAvail <- (grepl("\\([[:space:]]*>=?[[:space:]]*[^)]+\\)", pkgs) | isHEADcran) &
+               !grepl("@", pkgs) & !isGH(pkgs) & !extractPkgName(pkgs) %in% names(repoVerMap)
+  repoAvail <- if (any(needAvail))
+    tryCatch(available.packagesCached(repos, purge = FALSE, verbose = verbose),
+             error = function(e) NULL)
+  pkgs <- pinGEToResolved(pkgs, repoVerMap, isHEADcran, repoAvail)
 
   # >= version: strip any remaining (unresolved) constraint. Since Require already
   # checked the installed version does NOT satisfy >=, installing the latest satisfies it.
@@ -4269,7 +4420,9 @@ pakInstallFiltered <- function(pkgDT, libPaths, repos, standAlone, verbose,
   # at least installs the archives that don't have such cross-deps).
   # ---------------------------------------------------------------------------
   if (length(finalMissing)) {
-    explained <- preArchiveFailures$package
+    # An unresolvable ref is still worth trying from the CRAN archive: an
+    # archived package is exactly what pak cannot resolve from current CRAN.
+    explained <- preArchiveFailures$package[preArchiveFailures$reason_type != "unresolvable"]
     archiveCandidates <- setdiff(finalMissing, explained)
     if (length(archiveCandidates)) {
       messageVerbose(

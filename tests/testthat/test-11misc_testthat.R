@@ -6,7 +6,6 @@ test_that("test 11", {
   # globally disabled in .onLoad.)
   skip_on_cran()
 
-  # skip_if(getOption("Require.usePak"), message = "Not an option on usePak = TRUE")
   setupInitial <- setupTest()
 
   # misspelled github.com

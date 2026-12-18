@@ -194,7 +194,6 @@ test_that("test 4", {
 
   if (isWindows()) {
     # test the new approach that installs outside R session -- is fine on Linux-alikes
-    withr::local_options(Require.installPackagesSys = FALSE)
     ver <- "0.2.4"; ineq <- "<"
 
     ## fpCompare is loaded in the test session, so a forced install warns to restart R
@@ -226,7 +225,6 @@ test_that("test 4", {
     cacheClearPackages(a, ask = FALSE)
     setLibPaths(tempdir3())
     try(remove.packages(a))
-    options(Require.installPackagesSys = 1L)
     ipBefore <- installed.packages(lib.loc = .libPaths()[1], noCache = TRUE)
     system.time(Install(pkgs, verbose = 1))
     # system.time(install.packages(pkgs))
@@ -235,7 +233,7 @@ test_that("test 4", {
 
   if (FALSE) { # benchmark pak and Require
     library(Require)
-    options(Require.installPackagesSys = 2, Require.cloneFrom = Sys.getenv("R_LIBS_USER"))
+    options(Require.cloneFrom = Sys.getenv("R_LIBS_USER"))
     setLinuxBinaryRepo()
     pkgsKeep <- c('rlang', "R6", "cli", "withr", "magrittr", "data.table")
     Install(pkgsKeep)

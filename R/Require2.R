@@ -2404,12 +2404,9 @@ needToRestartR <- function(pkgDT) {
   whNeedInstall <- pkgDT[["needInstall"]] %in% .txtInstall
   toRm <- pkgDT[["Package"]][whNeedInstall] %in% extractPkgName(unlist(.RequireDependencies))
   if (any(toRm)) {
-    NeedRestart <- if (getOption("Require.installPackagesSys") > 0) {
-      # Can install when in a different process
-      pkgDT[["Package"]][whNeedInstall][toRm] %in% "Require"
-    } else {
-      FALSE
-    }
+    ## pak installs in another process, so Require itself can be updated:
+    ## the new version takes effect after a restart.
+    NeedRestart <- pkgDT[["Package"]][whNeedInstall][toRm] %in% "Require"
 
     whRm <- which(whNeedInstall)[toRm]
 

@@ -137,9 +137,6 @@ a pak whose bundled callr/processx helper executables no longer run --
 the state a file-by-file copy of a library leaves pak in. \code{find.package()}
 cannot detect that (every file is present, they just do not run), so the
 reinstall has to be asked for explicitly.}
-\item{\code{installPackagesSys}}{ Default: \code{2L}. A remnant of the removed
-non-pak path. Its one remaining effect: when non-zero, updating \code{Require}
-itself is reported as needing a restart of R.}
 \item{\code{offlineMode}}{ Default: \code{FALSE}. When \code{TRUE}, \code{Require} attempts no
 network access and installs only from local caches. It is also set
 automatically -- together with \code{Require.offlineModeSetAutomatically} --

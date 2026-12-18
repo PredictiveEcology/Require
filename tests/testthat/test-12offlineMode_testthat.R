@@ -1,5 +1,5 @@
 test_that("Require.offlineMode installs from pak cache, fails cleanly when cache empty", {
-  # Verifies that with options(Require.usePak = TRUE) + Require.offlineMode = TRUE,
+  # Verifies that with Require.offlineMode = TRUE,
   # Require can install a previously-cached package without ANY network access,
   # and emits a clean "could not be installed" warning when the cache is empty.
   #
@@ -9,9 +9,6 @@ test_that("Require.offlineMode installs from pak cache, fails cleanly when cache
   skip_on_cran()
   skip_if_offline2()
   skip_if_not_installed("pak")
-
-  # Need usePak = TRUE for this test — the offline path is pak-specific.
-  withr::local_options(Require.usePak = TRUE)
 
   pkg <- "fpCompare"
 
@@ -80,7 +77,6 @@ test_that("Require.offlineMode installs AND loads from pak cache via Require()",
   skip_if_offline2()
   skip_if_not_installed("pak")
 
-  withr::local_options(Require.usePak = TRUE)
   pkg <- "fpCompare"
 
   testlib <- file.path(tempdir(),

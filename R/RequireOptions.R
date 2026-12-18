@@ -127,9 +127,6 @@
 #'   the state a file-by-file copy of a library leaves pak in. `find.package()`
 #'   cannot detect that (every file is present, they just do not run), so the
 #'   reinstall has to be asked for explicitly.}
-#' \item{`installPackagesSys`}{ Default: `2L`. A remnant of the removed
-#'   non-pak path. Its one remaining effect: when non-zero, updating `Require`
-#'   itself is reported as needing a restart of R.}
 #' \item{`offlineMode`}{ Default: `FALSE`. When `TRUE`, `Require` attempts no
 #'   network access and installs only from local caches. It is also set
 #'   automatically -- together with `Require.offlineModeSetAutomatically` --
@@ -159,7 +156,6 @@ RequireOptions <- function() {
     Require.cloneMethod = "copy",
     Require.downloadTimeout = 300L,
     Require.install = TRUE,
-    Require.installPackagesSys = 2L, # if (isMacOS()) 2L else 2L,
     Require.otherPkgs = c(
       "cpp11",
       "igraph",

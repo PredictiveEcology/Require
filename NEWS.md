@@ -1,3 +1,19 @@
+# Require 2.2.1
+
+* Under `R CMD check`, `Require()` no longer copies pak into the check folder when pak can be loaded from another library on `.libPaths()`. Elsewhere pak is still copied into the project library. Under `R CMD check` of a package whose examples call `Require()`, that copy left a `pak` folder in the check directory, which CRAN reports as a NOTE (SpaDES.core).
+
+* A test of cloning compiled packages failed on macOS arm64 (CRAN's r-oldrel-macos-arm64 ERROR for 2.2.0) because its "other platform" was that Mac's own platform.
+
+* The message "N user-requested package(s) absent from batch resolution (cascade casualties of an unrelated conflict)" is now shown only at `verbose = 2`, reworded as "resolving N package(s) individually after a conflict between package sources". It is routine, not an error, and was repeated on every call that reused the cached dependency solve (e.g. each `simInit()`).
+
+* A package requested from CRAN with a minimum version (`SpaDES.tools (>= 2.1.1)`) is installed from CRAN again when CRAN has a version that meets it, even if another package's `Remotes` points at a GitHub branch with a newer version (LandR and `PredictiveEcology/SpaDES.tools@development`). Require used to pin the CRAN request to the GitHub version (`SpaDES.tools@2.3.0`), which the repositories in use did not have (CRAN alone; r-universe has 2.3.0), so the package was silently not installed and its dependents failed to build. GitHub is still used when no repository version meets the requirement.
+
+* When pak cannot resolve a package (e.g. a version that does not exist), the install summary now names the package and gives pak's reason, instead of "pak did not emit a per-package error".
+
+* `Install()` and `Require()` again install a development version from GitHub when a package's `Remotes` asks for one that CRAN does not have, even if the same package is also requested from CRAN (e.g. `Install(c("reproducible", "PredictiveEcology/forestInputs@development"))`, where forestInputs needs reproducible >= 3.3.0.9001). The CRAN request used to win, so the version was never installed.
+
+* The `Require.installPackagesSys` option is gone (#204). It was left over from the removed non-pak path; its last effect was to choose between two messages when `Require` itself needs updating. Now that message is always "Need to restart R", as it was by default.
+
 # Require 2.2.0
 
 ## Dependency changes

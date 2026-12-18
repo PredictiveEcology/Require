@@ -25,7 +25,6 @@ if (!nzchar(Sys.getenv("R_USER_CACHE_DIR")) && !interactive()) {
   rm(.userCacheDir)
 }
 verboseForDev <- -2
-Require.installPackageSys <- 2L#2 * (isMacOS() %in% FALSE)
 Require.offlineMode <- FALSE
 usePkgCache <- tempdir2("RequireCacheForTests") # or NULL for using default
 
@@ -229,7 +228,6 @@ if (Sys.info()["user"] %in% "emcintir") {
   secretPath <- if (isWindows()) "c:/Eliot/.secret" else "/home/emcintir/.secret"
   withr::local_options(
     .local_envir = teardown_env(),
-    "Require.installPackagesSys" = Require.installPackageSys,
     Ncpus = 8,
     Require.origLibPathForTests = .libPaths()[1],
     gargle_oauth_email = "eliotmcintire@gmail.com",
@@ -239,7 +237,7 @@ if (Sys.info()["user"] %in% "emcintir") {
   cat(paste0("Num Cached Pkgs: ",
              length(dir(file.path(Sys.getenv("R_REQUIRE_CACHE"), "packages/4.4"), recursive = FALSE)),
              "\n"))
-  print(options()[c("Ncpus", "repos", "Require.installPackagesSys", "Require.verbose")])
+  print(options()[c("Ncpus", "repos", "Require.verbose")])
   print(paste("Cache size:", length(dir(cachePkgDir())), "files"))
 } else {
   ## clean up cache on GA and other
