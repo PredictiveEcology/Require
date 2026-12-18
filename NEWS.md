@@ -1,3 +1,5 @@
+# Require (development version)
+
 # Require 2.2.1
 
 * Under `R CMD check`, `Require()` no longer copies pak into the check folder when pak can be loaded from another library on `.libPaths()`. Elsewhere pak is still copied into the project library. Under `R CMD check` of a package whose examples call `Require()`, that copy left a `pak` folder in the check directory, which CRAN reports as a NOTE (SpaDES.core).
