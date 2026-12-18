@@ -63,9 +63,7 @@ with it, even through an R restart.
 }
 \details{
 This details of this code were modified from
-\url{https://github.com/milesmcbain}. A different, likely non-approved by CRAN
-approach that also works is here:
-\url{https://stackoverflow.com/a/36873741/3890027}.
+\url{https://github.com/milesmcbain}.
 }
 \examples{
 \dontshow{if (Require:::.runLongExamples()) withAutoprint(\{ # examplesIf}

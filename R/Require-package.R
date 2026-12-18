@@ -2,6 +2,8 @@
 #' @importFrom callr r
 #' @importFrom processx run
 #' @rdname Require
+#' @author Eliot J B McIntire \email{eliot.mcintire@canada.ca} (maintainer) and
+#'   Alex M Chubaty \email{achubaty@for-cast.ca}
 #'
 #' @details
 #' Require declares hard `Imports` on `callr` and `processx` to ensure they are
@@ -14,6 +16,9 @@
 #' `pak::pak()` call fails with an empty reason string and no pak progress
 #' output). Declaring them in Require's Imports guarantees they're present
 #' wherever Require is installed.
+## @author is written out so the help page has no ORCID links: orcid.org
+## answers R's URL check with 403 (a NOTE on win-builder R 4.5.3). The ORCID
+## iDs stay in DESCRIPTION.
 "_PACKAGE"
 
 ## R CMD check satisfies the "Imports field not imported from" check by
