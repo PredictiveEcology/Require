@@ -16,14 +16,21 @@ directory. The other changes are small bug fixes, listed in NEWS.md.
 
 * Ubuntu 24.04, R 4.6.1 (local, `R CMD check --as-cran` on the built tarball,
   with `NOT_CRAN` unset)
-* win-builder: TODO
+* win-builder: R-devel (2026-12-16 r91107), R 4.6.2 (release), R 4.5.3 (oldrelease)
 * R-hub: macOS arm64 R 4.5.3 (aarch64-apple-darwin20, the platform of the
   ERROR), macOS arm64 R 4.6.2, Windows R 4.6.2
 * GitHub Actions: Ubuntu and Windows from R-devel to R 4.3, macOS release
 
 ## R CMD check results
 
-0 errors | 0 warnings | TODO notes
+0 errors | 0 warnings | 1 note
+
+The note came from the win-builder R-oldrelease (R 4.5.3) run, under "checking
+CRAN incoming feasibility": three URLs returned 403 Forbidden. Two are the
+authors' ORCID links in man/Require.Rd, and one is a Stack Overflow answer in
+man/setLibPaths.Rd. Both sites refuse non-browser clients; the links are
+valid. No other platform reported them, and the Stack Overflow one was also
+reported, and explained, for 2.2.0.
 
 ## Downstream dependencies
 
