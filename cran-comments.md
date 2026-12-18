@@ -23,14 +23,11 @@ directory. The other changes are small bug fixes, listed in NEWS.md.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+0 errors | 0 warnings | 0 notes
 
-The note came from the win-builder R-oldrelease (R 4.5.3) run, under "checking
-CRAN incoming feasibility": three URLs returned 403 Forbidden. Two are the
-authors' ORCID links in man/Require.Rd, and one is a Stack Overflow answer in
-man/setLibPaths.Rd. Both sites refuse non-browser clients; the links are
-valid. No other platform reported them, and the Stack Overflow one was also
-reported, and explained, for 2.2.0.
+A first win-builder R-oldrelease run gave one NOTE: ORCID and Stack Overflow
+links answered the URL check with 403. Those links are removed from the help
+pages; the ORCID iDs remain in DESCRIPTION.
 
 ## Downstream dependencies
 
