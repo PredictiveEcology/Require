@@ -9,7 +9,7 @@ See Details below."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,7 +32,7 @@ See Details below."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1><code>Require</code> options</h1>
-      <small class="dont-index">Source: <a href="https://github.com/PredictiveEcology/Require/blob/v2.2.0/R/RequireOptions.R" class="external-link"><code>R/RequireOptions.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/PredictiveEcology/Require/blob/main/R/RequireOptions.R" class="external-link"><code>R/RequireOptions.R</code></a></small>
       <div class="d-none name"><code>RequireOptions.Rd</code></div>
     </div>
 
@@ -194,11 +194,6 @@ a pak whose bundled callr/processx helper executables no longer run –
 the state a file-by-file copy of a library leaves pak in. <code><a href="https://rdrr.io/r/base/find.package.html" class="external-link">find.package()</a></code>
 cannot detect that (every file is present, they just do not run), so the
 reinstall has to be asked for explicitly.</p></dd>
-
-<dt><code>installPackagesSys</code></dt>
-<dd><p>Default: <code>2L</code>. A remnant of the removed
-non-pak path. Its one remaining effect: when non-zero, updating <code>Require</code>
-itself is reported as needing a restart of R.</p></dd>
 
 <dt><code>offlineMode</code></dt>
 <dd><p>Default: <code>FALSE</code>. When <code>TRUE</code>, <code>Require</code> attempts no

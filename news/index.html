@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,11 +30,21 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/PredictiveEcology/Require/blob/v2.2.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/PredictiveEcology/Require/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="2.2.0" id="require-220">Require 2.2.0<a class="anchor" aria-label="anchor" href="#require-220"></a></h2>
+<h2 class="pkg-version" data-toc-text="2.2.1" id="require-221">Require 2.2.1<a class="anchor" aria-label="anchor" href="#require-221"></a></h2>
+<ul><li><p>Under <code>R CMD check</code>, <code><a href="../reference/Require.html">Require()</a></code> no longer copies pak into the check folder when pak can be loaded from another library on <code><a href="https://rdrr.io/r/base/libPaths.html" class="external-link">.libPaths()</a></code>. Elsewhere pak is still copied into the project library. Under <code>R CMD check</code> of a package whose examples call <code><a href="../reference/Require.html">Require()</a></code>, that copy left a <code>pak</code> folder in the check directory, which CRAN reports as a NOTE (SpaDES.core).</p></li>
+<li><p>A test of cloning compiled packages failed on macOS arm64 (CRAN’s r-oldrel-macos-arm64 ERROR for 2.2.0) because its “other platform” was that Mac’s own platform.</p></li>
+<li><p>The message “N user-requested package(s) absent from batch resolution (cascade casualties of an unrelated conflict)” is now shown only at <code>verbose = 2</code>, reworded as “resolving N package(s) individually after a conflict between package sources”. It is routine, not an error, and was repeated on every call that reused the cached dependency solve (e.g. each <code>simInit()</code>).</p></li>
+<li><p>A package requested from CRAN with a minimum version (<code>SpaDES.tools (&gt;= 2.1.1)</code>) is installed from CRAN again when CRAN has a version that meets it, even if another package’s <code>Remotes</code> points at a GitHub branch with a newer version (LandR and <code>PredictiveEcology/SpaDES.tools@development</code>). Require used to pin the CRAN request to the GitHub version (<code>SpaDES.tools@2.3.0</code>), which the repositories in use did not have (CRAN alone; r-universe has 2.3.0), so the package was silently not installed and its dependents failed to build. GitHub is still used when no repository version meets the requirement.</p></li>
+<li><p>When pak cannot resolve a package (e.g. a version that does not exist), the install summary now names the package and gives pak’s reason, instead of “pak did not emit a per-package error”.</p></li>
+<li><p><code><a href="../reference/Require.html">Install()</a></code> and <code><a href="../reference/Require.html">Require()</a></code> again install a development version from GitHub when a package’s <code>Remotes</code> asks for one that CRAN does not have, even if the same package is also requested from CRAN (e.g. <code>Install(c("reproducible", "PredictiveEcology/forestInputs@development"))</code>, where forestInputs needs reproducible &gt;= 3.3.0.9001). The CRAN request used to win, so the version was never installed.</p></li>
+<li><p>The <code>Require.installPackagesSys</code> option is gone (<a href="https://github.com/PredictiveEcology/Require/issues/204" class="external-link">#204</a>). It was left over from the removed non-pak path; its last effect was to choose between two messages when <code>Require</code> itself needs updating. Now that message is always “Need to restart R”, as it was by default.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.2.0" id="require-220">Require 2.2.0<a class="anchor" aria-label="anchor" href="#require-220"></a></h2><p class="text-muted">CRAN release: 2026-12-08</p>
 <div class="section level3">
 <h3 id="dependency-changes-2-2-0">Dependency changes<a class="anchor" aria-label="anchor" href="#dependency-changes-2-2-0"></a></h3>
 <ul><li>Require now needs R &gt;= 4.3 (was 4.1), the oldest R version its checks run on (<a href="https://github.com/PredictiveEcology/Require/issues/220" class="external-link">#220</a>).</li>
@@ -795,7 +805,7 @@ These fixes were already merged in the <code>dependencies=NA</code> commit (1.1.
 <div class="section level3">
 <h3 id="enhancements-0-1-0">enhancements<a class="anchor" aria-label="anchor" href="#enhancements-0-1-0"></a></h3>
 <ul><li>install CRAN packages using vectorized <code>install.packages</code> –&gt; much faster</li>
-<li>now uses internal <code>installGithubPackage</code> instead of <code><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">remotes::install_github</a></code>
+<li>now uses internal <code>installGithubPackage</code> instead of <code>remotes::install_github</code>
 </li>
 <li>this previous means that all installations use <code>install.packages</code> directly</li>
 <li>remove dependency on <code>remotes</code>

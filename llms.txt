@@ -4,17 +4,16 @@
 [![CRAN
 Downloads](https://cranlogs.r-pkg.org/badges/grand-total/Require)](https://cran.r-project.org/package=Require)
 [![R build
-status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/Require/actions)
+status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/Require/actions)
 
 `Require` is a single package that combines features of
 `base::install.packages`,
 [`base::library`](https://rdrr.io/r/base/library.html),
 [`base::require`](https://rdrr.io/r/base/library.html), as well as
 [`pak::pkg_install`](https://pak.r-lib.org/reference/pkg_install.html),
-[`remotes::install_github`](https://remotes.r-lib.org/reference/install_github.html),
-and `versions::install_version`, plus the snapshotting capabilities of
-`renv`. It takes its name from the idea that a user could simply have
-one line like this:
+`remotes::install_github`, and `versions::install_version`, plus the
+snapshotting capabilities of `renv`. It takes its name from the idea
+that a user could simply have one line like this:
 
 ``` r
 
@@ -192,7 +191,7 @@ versions.
 ### Current release
 
 [![R build
-status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
+status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/PredictiveEcology/Require/actions)
 [![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from CRAN:**
@@ -217,7 +216,7 @@ remotes::install_github("PredictiveEcology/Require")
 ### Development version
 
 [![R build
-status](https://github.com/PredictiveEcology/Require/workflows/R-CMD-check/badge.svg?branch=development)](https://github.com/PredictiveEcology/Require/actions)
+status](https://github.com/PredictiveEcology/Require/actions/workflows/R-CMD-check.yaml/badge.svg?branch=development)](https://github.com/PredictiveEcology/Require/actions)
 [![codecov](https://codecov.io/gh/PredictiveEcology/Require/branch/development/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/Require)
 
 **Install from r-universe:**

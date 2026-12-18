@@ -64,7 +64,7 @@ tryCatch(checkPath(tmpdir, create = FALSE), error = function(e) FALSE) ## FALSE
 #> [1] FALSE
 
 checkPath(tmpdir, create = TRUE)
-#> [1] "/tmp/RtmpuiiahO/example_checkPath"
+#> [1] "/tmp/Rtmp3jCpLl/example_checkPath"
 dir.exists(tmpdir) ## TRUE
 #> [1] TRUE
 

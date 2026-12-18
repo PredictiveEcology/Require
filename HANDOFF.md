@@ -49,8 +49,7 @@ still verifies the pin for refs that aren’t environment-fragile.
 1.  **Skip “R” pseudo-package** + base packages (the snapshot has an
     `R,4.4,…` row recording the R version, not a real package).
 2.  **Skip already-installed-at-target-version** in destLib.
-3.  **Pre-filter via pkgcache** — query
-    [`pkgcache::pkg_cache_list()`](https://r-lib.github.io/pkgcache/reference/pkg_cache_api.html),
+3.  **Pre-filter via pkgcache** — query `pkgcache::pkg_cache_list()`,
     match by package + version (or GH SHA in URL OR package+version for
     GH refs — both match cacheBuiltBinaries entries).
     - **Source-only feed for pak**: pak’s `local::<file>` rejects binary
@@ -258,9 +257,7 @@ knownFails so test passes) -
 - For tarball-structure issues: `tar tzf <file>` should show
   `<pkg>/DESCRIPTION` at the top — anything else means it needs
   repackaging.
-- For pkgcache index sanity:
-  [`pkgcache::pkg_cache_list()`](https://r-lib.github.io/pkgcache/reference/pkg_cache_api.html)
-  then look for entries with
-  `path = "Require/snapshot[/bin/<plat>/<rver>]"` (no filename) — those
-  are legacy buggy adds and will be evicted by the next run that hits
-  them.
+- For pkgcache index sanity: `pkgcache::pkg_cache_list()` then look for
+  entries with `path = "Require/snapshot[/bin/<plat>/<rver>]"` (no
+  filename) — those are legacy buggy adds and will be evicted by the
+  next run that hits them.

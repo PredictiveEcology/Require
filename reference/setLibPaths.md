@@ -82,9 +82,7 @@ to reset easily.
 ## Details
 
 This details of this code were modified from
-<https://github.com/milesmcbain>. A different, likely non-approved by
-CRAN approach that also works is here:
-<https://stackoverflow.com/a/36873741/3890027>.
+<https://github.com/milesmcbain>.
 
 ## Examples
 

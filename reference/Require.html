@@ -23,7 +23,7 @@ version numbers are satisfied, then the &quot;install&quot; component will be sk
 
     <a class="navbar-brand me-2" href="../index.html">Require</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,7 +46,7 @@ version numbers are satisfied, then the &quot;install&quot; component will be sk
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Require: Installing and Loading R Packages for Reproducible Workflows</h1>
-      <small class="dont-index">Source: <a href="https://github.com/PredictiveEcology/Require/blob/v2.2.0/R/Require-package.R" class="external-link"><code>R/Require-package.R</code></a>, <a href="https://github.com/PredictiveEcology/Require/blob/v2.2.0/R/Require2.R" class="external-link"><code>R/Require2.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/PredictiveEcology/Require/blob/main/R/Require-package.R" class="external-link"><code>R/Require-package.R</code></a>, <a href="https://github.com/PredictiveEcology/Require/blob/main/R/Require2.R" class="external-link"><code>R/Require2.R</code></a></small>
       <div class="d-none name"><code>Require.Rd</code></div>
     </div>
 
@@ -312,14 +312,14 @@ attribute <code>attr(obj, "Require")</code> to the output of this function.</p>
     </div>
     <div class="section level2">
     <h2 id="github-package">GitHub Package<a class="anchor" aria-label="anchor" href="#github-package"></a></h2>
-    <p>Follows <code><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">remotes::install_github</a></code> standard. As with
-<code><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">remotes::install_github</a></code>, it is not possible to specify a past version of
+    <p>Follows <code>remotes::install_github</code> standard. As with
+<code>remotes::install_github</code>, it is not possible to specify a past version of
 a GitHub package unless that version is a tag or the user passes the SHA
 that had that package version. Similarly, if a developer does a local
 install e.g., via <code>pkgload::install</code>, of an active project, this package
 will not be able know of the GitHub state, and thus <code>pkgSnapshot</code> will not
 be able to recover this state as there is no SHA associated with a local
-installation. Use <code>Require</code> (or <code><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">remotes::install_github</a></code>) to create a
+installation. Use <code>Require</code> (or <code>remotes::install_github</code>) to create a
 record of the GitHub state.</p>
     </div>
     <div class="section level2">
@@ -354,11 +354,9 @@ will reuse them if needed. To turn off this feature, set
     </div>
     <div class="section level2">
     <h2 id="author">Author<a class="anchor" aria-label="anchor" href="#author"></a></h2>
-    <p><strong>Maintainer</strong>: Eliot J B McIntire <a href="mailto:eliot.mcintire@canada.ca">eliot.mcintire@canada.ca</a> (<a href="https://orcid.org/0000-0002-6914-8316" class="external-link">ORCID</a>)</p>
-<p>Authors:</p><ul><li><p>Eliot J B McIntire <a href="mailto:eliot.mcintire@canada.ca">eliot.mcintire@canada.ca</a> (<a href="https://orcid.org/0000-0002-6914-8316" class="external-link">ORCID</a>)</p></li>
-</ul><p>Other contributors:</p><ul><li><p>Alex M Chubaty <a href="mailto:achubaty@for-cast.ca">achubaty@for-cast.ca</a> (<a href="https://orcid.org/0000-0001-7146-8135" class="external-link">ORCID</a>) [contributor]</p></li>
-<li><p>His Majesty the King in Right of Canada, as represented by the Minister of Natural Resources Canada [copyright holder]</p></li>
-</ul></div>
+    <p>Eliot J B McIntire <a href="mailto:eliot.mcintire@canada.ca">eliot.mcintire@canada.ca</a> (maintainer) and
+Alex M Chubaty <a href="mailto:achubaty@for-cast.ca">achubaty@for-cast.ca</a></p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
